@@ -51,9 +51,8 @@ private fun SignalScreen() {
             override fun onMessage(webSocket: WebSocket, text: String) {
                 try {
                     val obj = JSONObject(text)
-                    val symbols = obj.optJSONObject("active_symbols")
-                    if (symbols != null) {
-                        val arr = symbols.optJSONArray("active_symbols")
+                    val arr = obj.optJSONArray("active_symbols")
+                    if (arr != null) {
                         var selected: String? = null
                         if (arr != null) for (i in 0 until arr.length()) {
                             val item = arr.optJSONObject(i) ?: continue
