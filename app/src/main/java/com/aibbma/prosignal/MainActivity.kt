@@ -4,6 +4,8 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -105,37 +107,104 @@ private fun SignalScreen() {
     }
 
     MaterialTheme(colorScheme = darkColorScheme(primary = Gold, background = Night, surface = Panel)) {
-        Column(Modifier.fillMaxSize().background(Night).padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Text("AI BBMA PRO", color = Gold, fontSize = 25.sp, fontWeight = FontWeight.Bold)
-            Text("DERIV LIVE SIGNAL  •  BUILD 0.1.0", color = Color.LightGray, fontSize = 11.sp)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(
+            Modifier.fillMaxSize().background(Night).verticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Column {
+                    Text("AI BBMA PRO", color = Gold, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                    Text("DERIV LIVE • SMART SIGNAL", color = Color.LightGray, fontSize = 10.sp)
+                }
+                Text("V0.2", color = Gold, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("XAUUSD", "BTCUSD").forEach { item ->
-                    Button(onClick = { market = item; connect(item) }, colors = ButtonDefaults.buttonColors(containerColor = if (market == item) Gold else Panel)) {
-                        Text(item, color = if (market == item) Color.Black else Color.White)
+                    Button(
+                        onClick = { market = item; connect(item) },
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.buttonColors(containerColor = if (market == item) Gold else Panel)
+                    ) { Text(item, color = if (market == item) Color.Black else Color.White, fontWeight = FontWeight.Bold) }
+                }
+            }
+            Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp)) {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("HARGA PASAR • $market", color = Color.LightGray, fontSize = 11.sp)
+                        Text(connection, color = if (connection == "LIVE") Color(0xFF54D68B) else Gold, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Text(quote, color = Gold, fontSize = 34.sp, fontWeight = FontWeight.Bold)
+                    Text(detail, color = Color.LightGray, fontSize = 11.sp)
+                }
+            }
+            Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp)) {
+                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("CHART ANALISIS", color = Gold, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        Text("M15 • LIVE", color = Color.LightGray, fontSize = 10.sp)
+                    }
+                    Box(
+                        Modifier.fillMaxWidth().height(155.dp).background(Color(0xFF10141C), RoundedCornerShape(12.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("▥", color = Gold, fontSize = 30.sp)
+                            Text("MENUNGGU DATA CANDLE", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Text("Grafik akan aktif setelah data OHLC tersedia", color = Color.Gray, fontSize = 10.sp)
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        listOf("M5", "M15", "H1", "H4").forEach {
+                            Text(it, color = Gold, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        }
                     }
                 }
             }
-            Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp)) {
-                Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(market, color = Color.LightGray)
-                    Text(quote, color = Gold, fontSize = 32.sp, fontWeight = FontWeight.Bold)
-                    Text(connection, color = if (connection == "LIVE") Color(0xFF54D68B) else Gold, fontSize = 12.sp)
+            Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF211D15)), shape = RoundedCornerShape(18.dp)) {
+                Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("KEPUTUSAN AI", color = Color.LightGray, fontSize = 11.sp)
+                    Text("WAIT", color = Gold, fontSize = 34.sp, fontWeight = FontWeight.Black)
+                    Text("Menunggu validasi BBMA + SNR", color = Color.White, fontSize = 11.sp)
                 }
             }
-            Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp)) {
-                Column(Modifier.fillMaxWidth().padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("KEPUTUSAN AI", color = Color.LightGray)
-                    Text("WAIT", color = Gold, fontSize = 30.sp, fontWeight = FontWeight.Bold)
-                    Text("Belum ada sinyal terkonfirmasi", color = Color.LightGray, fontSize = 12.sp)
+            Text("VALIDASI MULTI-TIMEFRAME", color = Gold, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("H4", "H1", "M15", "M5").forEach { tf ->
+                    Card(Modifier.weight(1f), colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(12.dp)) {
+                        Column(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(tf, color = Gold, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                            Text("--", color = Color.White, fontWeight = FontWeight.Bold)
+                            Text("WAIT", color = Color.Gray, fontSize = 9.sp)
+                        }
+                    }
                 }
             }
-            Text("STATUS ANALISIS", color = Gold, fontWeight = FontWeight.Bold)
-            Text(detail, color = Color.White, fontSize = 13.sp)
-            Button(onClick = { connect(market) }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Gold)) {
+            Text("LEVEL & SNR", color = Gold, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp)) {
+                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("ENTRY", color = Color.LightGray, fontSize = 11.sp); Text("--", color = Color.White, fontWeight = FontWeight.Bold)
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("STOP LOSS", color = Color.LightGray, fontSize = 11.sp); Text("--", color = Color(0xFFFF7777), fontWeight = FontWeight.Bold)
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("TP1 / TP2 / TP3", color = Color.LightGray, fontSize = 11.sp); Text("-- / -- / --", color = Color(0xFF54D68B), fontWeight = FontWeight.Bold)
+                    }
+                    Divider(color = Color.DarkGray)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("SUPPORT", color = Color.LightGray, fontSize = 11.sp); Text("--", color = Color.White)
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("RESISTANCE", color = Color.LightGray, fontSize = 11.sp); Text("--", color = Color.White)
+                    }
+                }
+            }
+            Button(onClick = { connect(market) }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Gold), shape = RoundedCornerShape(12.dp)) {
                 Text("HUBUNGKAN DATA LIVE", color = Color.Black, fontWeight = FontWeight.Bold)
             }
-            Spacer(Modifier.weight(1f))
-            Text("Sinyal belum aktif sampai validasi BBMA + SNR selesai diuji.", color = Color.Gray, fontSize = 10.sp)
+            Text("Riwayat sinyal • Belum ada transaksi tervalidasi", color = Color.Gray, fontSize = 10.sp)
+            Text("Catatan: grafik OHLC dan mesin BBMA PRO belum aktif. Sinyal tetap WAIT sampai validasi selesai.", color = Color.Gray, fontSize = 10.sp)
         }
     }
 }
