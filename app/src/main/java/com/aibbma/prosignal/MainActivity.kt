@@ -58,9 +58,19 @@ private fun SignalScreen() {
                         if (arr != null) for (i in 0 until arr.length()) {
                             val item = arr.optJSONObject(i) ?: continue
                             val display = item.optString("display_name").uppercase()
-                            val code = item.optString("symbol")
-                            if ((symbol == "XAUUSD" && display.contains("GOLD") || symbol == "BTCUSD" && display.contains("BITCOIN")) &&
-                                !display.contains("BASKET") && !display.contains("VOLATILITY")) { selected = code; break }
+                            val code = item.optString("symbol").uppercase()
+                            val marketText = "$display $code"
+                            val isTarget = if (symbol == "XAUUSD") {
+                                code.contains("XAUUSD") || display.contains("GOLD")
+                            } else {
+                                code.contains("BTCUSD") || display.contains("BITCOIN") ||
+                                    display.contains("BTC/USD") || display.contains("BTC")
+                            }
+                            if (isTarget && !marketText.contains("BASKET") &&
+                                !marketText.contains("VOLATILITY") && code.isNotBlank()) {
+                                selected = item.optString("symbol")
+                                break
+                            }
                         }
                         if (selected != null) {
                             connection = "INSTRUMEN DITEMUKAN"
