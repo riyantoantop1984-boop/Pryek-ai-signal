@@ -18,6 +18,7 @@ import okhttp3.*
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
+// Prototype UI: trading decisions remain WAIT until the full BBMA/SNR engine is validated.
 private val Gold = Color(0xFFD6A84B)
 private val Night = Color(0xFF090B10)
 private val Panel = Color(0xFF171B24)
