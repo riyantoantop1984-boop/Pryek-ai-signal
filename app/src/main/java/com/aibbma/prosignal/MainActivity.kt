@@ -47,12 +47,13 @@ private fun SignalScreen() {
         socket = client.newWebSocket(request, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 connection = "TERHUBUNG - MEMUAT INSTRUMEN"
-                webSocket.send(JSONObject().put("active_symbols", "brief").put("req_id", 1).toString())
+                webSocket.send(JSONObject().put("active_symbols", "full").put("req_id", 1).toString())
             }
             override fun onMessage(webSocket: WebSocket, text: String) {
                 try {
                     val obj = JSONObject(text)
-                    val arr = obj.optJSONArray("active_symbols")
+                    val payload = obj.optJSONObject("data") ?: obj
+                    val arr = payload.optJSONArray("active_symbols")
                     if (arr != null) {
                         var selected: String? = null
                         if (arr != null) for (i in 0 until arr.length()) {
@@ -83,16 +84,16 @@ private fun SignalScreen() {
                             webSocket.send(JSONObject().put("ticks", selected).put("subscribe", 1).put("req_id", 2).toString())
                         } else {
                             connection = "INSTRUMEN TIDAK DITEMUKAN"
-                            detail = "Deriv tidak mengembalikan instrumen $symbol pada daftar aktif."
+                            detail = "Daftar instrumen diterima (${arr.length()}), tetapi simbol $symbol tidak cocok."
                         }
                     }
-                    val tick = obj.optJSONObject("tick")
+                    val tick = (obj.optJSONObject("data") ?: obj).optJSONObject("tick")
                     if (tick != null) {
                         quote = tick.optString("quote", "--")
                         connection = "LIVE"
                         detail = "Data tick diterima. Analisis candle historis BBMA belum aktif."
                     }
-                    val error = obj.optJSONObject("error")
+                    val error = obj.optJSONObject("error") ?: (obj.optJSONObject("data") ?: obj).optJSONObject("error")
                     if (error != null) { connection = "GAGAL"; detail = error.optString("message", "Kesalahan koneksi Deriv") }
                 } catch (_: Exception) { connection = "DATA TIDAK VALID" }
             }
