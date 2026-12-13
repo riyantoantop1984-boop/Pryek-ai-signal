@@ -46,7 +46,7 @@ private fun SignalScreen() {
     var quote by remember { mutableStateOf("--") }
     var detail by remember { mutableStateOf("Tekan HUBUNGKAN DATA LIVE.") }
     var socket by remember { mutableStateOf<WebSocket?>(null) }
-    var candles by remember { mutableStateOf(mapOf(5 to emptyList<Candle>(), 15 to emptyList<Candle>(), 60 to emptyList<Candle>(), 240 to emptyList<Candle>())) }
+    var candles by remember { mutableStateOf<Map<Int, List<Candle>>>(mapOf(5 to emptyList(), 15 to emptyList(), 60 to emptyList(), 240 to emptyList())) }
     var selectedTf by remember { mutableIntStateOf(15) }
     val client = remember { OkHttpClient.Builder().readTimeout(0, TimeUnit.MILLISECONDS).build() }
 
