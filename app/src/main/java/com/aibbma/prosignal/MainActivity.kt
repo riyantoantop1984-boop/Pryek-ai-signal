@@ -122,3 +122,5 @@ private fun SignalScreen() {
         }
     }
 }
+
+// Build trigger after enabling AndroidX in gradle.properties.
