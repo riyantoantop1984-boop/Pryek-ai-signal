@@ -43,11 +43,11 @@ private fun SignalScreen() {
         socket?.close(1000, "switch market")
         connection = "MENGHUBUNGKAN..."
         quote = "--"
-        val request = Request.Builder().url("wss://ws.derivws.com/websockets/v3?app_id=1089").build()
+        val request = Request.Builder().url("wss://api.derivws.com/trading/v1/options/ws/public").build()
         socket = client.newWebSocket(request, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 connection = "TERHUBUNG - MEMUAT INSTRUMEN"
-                webSocket.send(JSONObject().put("active_symbols", "brief").put("product_type", "basic").toString())
+                webSocket.send(JSONObject().put("active_symbols", "brief").put("req_id", 1).toString())
             }
             override fun onMessage(webSocket: WebSocket, text: String) {
                 try {
@@ -64,7 +64,7 @@ private fun SignalScreen() {
                         }
                         if (selected != null) {
                             connection = "INSTRUMEN DITEMUKAN"
-                            webSocket.send(JSONObject().put("ticks", selected).put("subscribe", 1).toString())
+                            webSocket.send(JSONObject().put("ticks", selected).put("subscribe", 1).put("req_id", 2).toString())
                         } else {
                             connection = "INSTRUMEN TIDAK DITEMUKAN"
                             detail = "Deriv tidak mengembalikan instrumen $symbol pada daftar aktif."
