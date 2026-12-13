@@ -57,18 +57,24 @@ private fun SignalScreen() {
                         var selected: String? = null
                         if (arr != null) for (i in 0 until arr.length()) {
                             val item = arr.optJSONObject(i) ?: continue
-                            val display = item.optString("display_name").uppercase()
-                            val code = item.optString("symbol").uppercase()
+                            // Current Deriv active_symbols schema uses underlying_symbol/name.
+                            // Keep legacy fields as fallback for older response formats.
+                            val rawCode = item.optString("underlying_symbol",
+                                item.optString("symbol"))
+                            val rawName = item.optString("underlying_symbol_name",
+                                item.optString("display_name"))
+                            val display = rawName.uppercase()
+                            val code = rawCode.uppercase()
                             val marketText = "$display $code"
                             val isTarget = if (symbol == "XAUUSD") {
-                                code.contains("XAUUSD") || display.contains("GOLD")
+                                code.contains("XAU") || display.contains("GOLD")
                             } else {
-                                code.contains("BTCUSD") || display.contains("BITCOIN") ||
+                                code.contains("BTC") || display.contains("BITCOIN") ||
                                     display.contains("BTC/USD") || display.contains("BTC")
                             }
                             if (isTarget && !marketText.contains("BASKET") &&
-                                !marketText.contains("VOLATILITY") && code.isNotBlank()) {
-                                selected = item.optString("symbol")
+                                !marketText.contains("VOLATILITY") && rawCode.isNotBlank()) {
+                                selected = rawCode
                                 break
                             }
                         }
