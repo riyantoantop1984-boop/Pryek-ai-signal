@@ -5,6 +5,7 @@ on:
     branches: [ main ]
     paths:
       - '**.kt'
+      - '**/*.kt'
       - '**.kts'
       - '**.xml'
       - '.github/workflows/build-apk.yml'
