@@ -147,9 +147,10 @@ private fun analyze(data:List<Candle>,m5:List<Candle>,h1:List<Candle>,h4:List<Ca
  var selectedTf by remember{mutableIntStateOf(15)}
  var socket by remember{mutableStateOf<WebSocket?>(null)}
  val client= remember{OkHttpClient.Builder().readTimeout(0,TimeUnit.MILLISECONDS).build()}
- fun connect(){
-  socket?.close(1000,"reconnect"); frames=emptyMap(); quote="--"; connection="MENGHUBUNGKAN";info="Membuka koneksi Deriv..."
-  val req=Request.Builder().url("wss://ws.derivws.com/websockets/v3?app_id=1089").build()
+ fun connect(endpointIndex:Int=0){
+  socket?.close(1000,"reconnect"); frames=emptyMap(); quote="--"; connection="MENGHUBUNGKAN";info=if(endpointIndex==0)"Mencoba server Deriv utama..." else "Mencoba server cadangan Deriv..."
+  val endpoint=if(endpointIndex==0)"wss://ws.derivws.com/websockets/v3?app_id=1089" else "wss://frontend.binaryws.com/websockets/v3?l=EN&app_id=1089"
+  val req=Request.Builder().url(endpoint).build()
   socket=client.newWebSocket(req,object:WebSocketListener(){
    override fun onOpen(ws:WebSocket,response:Response){
     connection="TERHUBUNG"; info="Meminta data candle BTC/USD..."
@@ -177,7 +178,10 @@ private fun analyze(data:List<Candle>,m5:List<Candle>,h1:List<Candle>,h4:List<Ca
      val tick=root.optJSONObject("tick");if(tick!=null){quote=tick.optString("quote","--");connection="LIVE DATA"}
     }catch(e:Exception){info="Kesalahan membaca data: ${e.message}"}
    }
-   override fun onFailure(ws:WebSocket,t:Throwable,response:Response?){connection="KONEKSI GAGAL";info=t.message?:"Tidak dapat tersambung ke Deriv."}
+   override fun onFailure(ws:WebSocket,t:Throwable,response:Response?){
+    if(endpointIndex==0){info="Server utama gagal (${t.message}). Beralih ke server cadangan...";connect(1)}
+    else{connection="KONEKSI GAGAL";info="Kedua server Deriv gagal. Periksa jaringan/DNS lalu coba lagi. Detail: ${t.message}"}
+   }
   })
  }
  val m5=frames[5]?:emptyList(); val m15=frames[15]?:emptyList(); val h1=frames[60]?:emptyList();val h4=frames[240]?:emptyList()
