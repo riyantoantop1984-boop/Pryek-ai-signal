@@ -139,12 +139,13 @@ private fun analyze(data:List<Candle>,m5:List<Candle>,h1:List<Candle>,h4:List<Ca
 }
 
 @Composable private fun SignalScreen(){
- var symbol by remember{mutableStateOf("cryBTCUSD")}
+ var symbol by remember{mutableStateOf("frxXAUUSD")}
+ var pairLabel by remember{mutableStateOf("XAUUSD")}
  var connection by remember{mutableStateOf("BELUM TERHUBUNG")}
  var quote by remember{mutableStateOf("--")}
  var info by remember{mutableStateOf("Tekan HUBUNGKAN DATA LIVE untuk mengambil candle Deriv.")}
  var frames by remember{mutableStateOf<Map<Int,List<Candle>>>(emptyMap())}
- var selectedTf by remember{mutableIntStateOf(15)}
+ 
  var socket by remember{mutableStateOf<WebSocket?>(null)}
  val client= remember{OkHttpClient.Builder().readTimeout(0,TimeUnit.MILLISECONDS).build()}
  fun connect(){
@@ -276,27 +277,31 @@ private fun analyze(data:List<Candle>,m5:List<Candle>,h1:List<Candle>,h4:List<Ca
  MaterialTheme(colorScheme=darkColorScheme(primary=Gold,background=Night,surface=Panel)){
   Column(Modifier.fillMaxSize().background(Night).verticalScroll(rememberScrollState()).padding(14.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){
-    Column{Text("AI TRADING SIGNAL PRO",color=Gold,fontSize=21.sp,fontWeight=FontWeight.Black);Text("DERIV • BTC/USD • MULTI INDICATOR",color=Color.LightGray,fontSize=10.sp)}
+    Column{Text("AI BBMA PRO",color=Gold,fontSize=21.sp,fontWeight=FontWeight.Black);Text("SMART TRADING ASSISTANT • MULTI-PAIR",color=Color.LightGray,fontSize=10.sp)}
     Text("V1.0",color=Gold,fontWeight=FontWeight.Bold)
    }
    Card(colors=CardDefaults.cardColors(containerColor=Panel),shape=RoundedCornerShape(16.dp)){
     Column(Modifier.fillMaxWidth().padding(15.dp),verticalArrangement=Arrangement.spacedBy(7.dp)){
-     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text("BTC/USD",color=Color.White,fontWeight=FontWeight.Bold);Text(connection,color=if(connection=="LIVE DATA")Green else Gold,fontSize=10.sp)}
+     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text(pairLabel,color=Color.White,fontWeight=FontWeight.Bold);Text(connection,color=if(connection=="LIVE DATA")Green else Gold,fontSize=10.sp)}
      Text(quote,color=Gold,fontSize=32.sp,fontWeight=FontWeight.Bold);Text(info,color=Color.LightGray,fontSize=11.sp)
      Button(onClick={connect()},modifier=Modifier.fillMaxWidth(),colors=ButtonDefaults.buttonColors(containerColor=Gold)){Text("HUBUNGKAN DATA LIVE",color=Color.Black,fontWeight=FontWeight.Bold)}
     }
    }
    Card(colors=CardDefaults.cardColors(containerColor=if(a?.signal=="BUY")Color(0xFF103728) else if(a?.signal=="SELL")Color(0xFF3A1822) else Panel),shape=RoundedCornerShape(18.dp)){
     Column(Modifier.fillMaxWidth().padding(16.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(5.dp)){
-     Text("KEPUTUSAN AI • M15",color=Color.LightGray,fontSize=11.sp)
+     Text("KEPUTUSAN AI • M5",color=Color.LightGray,fontSize=11.sp)
      Text(a?.signal?:"WAIT",color=if(a?.signal=="BUY")Green else if(a?.signal=="SELL")Red else Gold,fontSize=36.sp,fontWeight=FontWeight.Black)
      Text(if(a==null)"Menunggu minimal 60 candle M15." else "Skor arah ${a.score} • Confidence ${a.confidence}%",color=Color.White,fontSize=12.sp)
      Text(a?.reason?:"Belum ada data yang cukup untuk keputusan.",color=Color.LightGray,fontSize=11.sp)
     }
    }
-   Text("CHART CANDLE",color=Gold,fontWeight=FontWeight.Bold,fontSize=13.sp)
-   Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(5.dp)){listOf(15,60,240).forEach{tf->Button(onClick={selectedTf=tf},modifier=Modifier.weight(1f),colors=ButtonDefaults.buttonColors(containerColor=if(selectedTf==tf)Gold else Panel)){Text(if(tf==15)"M15" else if(tf==60)"H1" else "H4",color=if(selectedTf==tf)Color.Black else Color.White)}}}
-   if(chart.size>2)CandleChart(chart.takeLast(65),Modifier.fillMaxWidth().height(180.dp)) else Box(Modifier.fillMaxWidth().height(160.dp).background(Panel,RoundedCornerShape(12.dp)),contentAlignment=Alignment.Center){Text("MENUNGGU CANDLE",color=Gold)}
+   Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){ listOf("XAUUSD" to "frxXAUUSD","USDJPY" to "frxUSDJPY","EURUSD" to "frxEURUSD","GBPUSD" to "frxGBPUSD").forEach{(label,code)-> Button(onClick={if(symbol!=code){symbol=code;pairLabel=label;connect()}},modifier=Modifier.weight(1f).height(42.dp),contentPadding=PaddingValues(horizontal=2.dp),colors=ButtonDefaults.buttonColors(containerColor=if(pairLabel==label)Gold else Color(0xFF10294A))){Text(label,color=if(pairLabel==label)Color.Black else Color.White,fontSize=9.sp,fontWeight=FontWeight.Bold)} } }
+   Text("CHART CANDLE + SUPER TREND",color=Gold,fontWeight=FontWeight.Bold,fontSize=13.sp)
+   Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(5.dp)){
+    MiniTfChart("M15",m15,Modifier.weight(1f))
+    MiniTfChart("H1",h1,Modifier.weight(1f))
+    MiniTfChart("H4",h4,Modifier.weight(1f))
+   }
    Text("INDIKATOR UTAMA",color=Gold,fontWeight=FontWeight.Bold,fontSize=13.sp)
    listOf("RSI(14)" to (a?.let{String.format(Locale.US,"%.1f",it.rsi)}?:"--"),"MACD" to (a?.let{String.format(Locale.US,"%.2f",it.macd)}?:"--"),"ADX (estimasi)" to (a?.let{String.format(Locale.US,"%.1f",it.adx)}?:"--"),"ATR(14)" to (a?.let{fmt(it.atr)}?:"--"),"TREND EMA50" to (a?.trend?:"DATA KURANG")).forEach{(k,v)->Row(Modifier.fillMaxWidth().background(Panel,RoundedCornerShape(9.dp)).padding(12.dp),horizontalArrangement=Arrangement.SpaceBetween){Text(k,color=Color.LightGray,fontSize=12.sp);Text(v,color=Color.White,fontWeight=FontWeight.Bold,fontSize=12.sp)}}
    Text("SUPER TREND PRO • ATR 10 • MULTIPLIER 3.0",color=Gold,fontWeight=FontWeight.Bold,fontSize=13.sp)
@@ -309,10 +314,22 @@ private fun analyze(data:List<Candle>,m5:List<Candle>,h1:List<Candle>,h4:List<Ca
    listOf("Entry referensi" to (entry?.let{fmt(it)}?:"--"),"Support" to (a?.let{fmt(it.support)}?:"--"),"Resistance" to (a?.let{fmt(it.resistance)}?:"--"),"Stop Loss (1.5 ATR)" to (if(a!=null&&entry!=null&&a.signal!="WAIT")fmt(if(a.signal=="BUY")entry-1.5*a.atr else entry+1.5*a.atr) else "--"),"Take Profit (2R)" to (if(a!=null&&entry!=null&&a.signal!="WAIT")fmt(if(a.signal=="BUY")entry+3*a.atr else entry-3*a.atr) else "--")).forEach{(k,v)->Row(Modifier.fillMaxWidth().background(Panel,RoundedCornerShape(9.dp)).padding(12.dp),horizontalArrangement=Arrangement.SpaceBetween){Text(k,color=Color.LightGray,fontSize=11.sp);Text(v,color=Color.White,fontWeight=FontWeight.Bold,fontSize=11.sp)}}
    Text("SuperTrend dihitung dari candle tertutup. Jika satu timeframe berbeda arah, keputusan menjadi WAIT. Catatan: sinyal berbasis aturan indikator, bukan jaminan profit. Feed candle Deriv tidak menyediakan volume candle pada data ini; volume tidak dipakai. Uji di akun demo sebelum trading riil.",color=Color.Gray,fontSize=10.sp)
   }
+  if(st!=null){
+   val y= size.height-(((st.line-lo)/span).toFloat()*size.height)
+   drawLine(if(st.direction>0)Green else Red,Offset(0f,y),Offset(size.width,y),3f)
+  }
  }
 }
 
-@Composable private fun CandleChart(data:List<Candle>,modifier:Modifier=Modifier){
+@Composable private fun MiniTfChart(label:String,data:List<Candle>,modifier:Modifier=Modifier){
+ Column(modifier.background(Color(0xFF101722),RoundedCornerShape(10.dp)).padding(4.dp),horizontalAlignment=Alignment.CenterHorizontally){
+  Text(label,color=Color.White,fontWeight=FontWeight.Bold,fontSize=12.sp)
+  if(data.size>2) CandleChart(data.takeLast(35),Modifier.fillMaxWidth().height(135.dp),superTrend(data)) else Box(Modifier.fillMaxWidth().height(135.dp),contentAlignment=Alignment.Center){Text("WAIT",color=Gold,fontSize=10.sp)}
+  val st=superTrend(data); Text(if(st==null)"WAIT" else if(st.direction>0)"ST ↑" else "ST ↓",color=if(st?.direction==1)Green else Red,fontSize=10.sp,fontWeight=FontWeight.Bold)
+ }
+}
+
+@Composable private fun CandleChart(data:List<Candle>,modifier:Modifier=Modifier,st:SuperTrend?=null){
  Canvas(modifier.background(Color(0xFF101722),RoundedCornerShape(12.dp)).padding(8.dp)){
   if(data.isEmpty())return@Canvas
   val lo=data.minOf{it.low};val hi=data.maxOf{it.high};val span=(hi-lo).takeIf{it>0}?:1.0
