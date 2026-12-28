@@ -1,8 +1,11 @@
 # iPhone Sound Booster PRO
 
-Standalone Android subproject for Samsung Galaxy J7 Pro (Android 9+). This app applies Equalizer, BassBoost and Virtualizer effects only to audio played inside this app. It does not change YouTube, TikTok, games, or system-wide audio.
+Android sound character experiment for Android 9+.
 
-## Build APK
-Open GitHub Actions and run **Build Sound Booster APK**. Download the `iPhone-Sound-Booster-PRO-debug` artifact after a successful run.
+- Balanced, bass, vocal and treble presets.
+- Bass and stereo-width controls.
+- Optional local music player.
+- Attempts output-mix effects using Android audio session ID 0.
 
-Use moderate volume. Audio effects may be unavailable on some devices.
+## Important
+Creating an effect on session 0 does not guarantee that it affects every app. Actual routing is controlled by the device audio policy and Samsung firmware. Test with YouTube, TikTok, WhatsApp and a game. If other apps do not change, stock firmware may not expose global audio effects to ordinary apps. No rooting or system partition changes are used. Keep volume comfortable.
