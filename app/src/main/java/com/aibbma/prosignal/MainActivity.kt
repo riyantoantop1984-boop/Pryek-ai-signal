@@ -234,7 +234,7 @@ private fun analyze(data:List<Candle>,m5:List<Candle>,h1:List<Candle>,h4:List<Ca
         if(parsed.isNotEmpty()){
          frames=frames.toMutableMap().also{it[timeframe]=parsed.sortedBy{c->c.epoch}}
          connection="LIVE DATA"
-         info="Candle timeframe \${timeframe} menit diterima (\${parsed.size} data)."
+         info="Candle timeframe ${timeframe} menit diterima (${parsed.size} data)."
         }
        }
       }
