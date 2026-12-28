@@ -147,40 +147,125 @@ private fun analyze(data:List<Candle>,m5:List<Candle>,h1:List<Candle>,h4:List<Ca
  var selectedTf by remember{mutableIntStateOf(15)}
  var socket by remember{mutableStateOf<WebSocket?>(null)}
  val client= remember{OkHttpClient.Builder().readTimeout(0,TimeUnit.MILLISECONDS).build()}
- fun connect(endpointIndex:Int=0){
-  socket?.close(1000,"reconnect"); frames=emptyMap(); quote="--"; connection="MENGHUBUNGKAN";info=if(endpointIndex==0)"Mencoba server Deriv utama..." else "Mencoba server cadangan Deriv..."
-  val endpoint=if(endpointIndex==0)"wss://ws.derivws.com/websockets/v3?app_id=1089" else "wss://frontend.binaryws.com/websockets/v3?l=EN&app_id=1089"
-  val req=Request.Builder().url(endpoint).build()
+ fun connect(){
+  socket?.close(1000,"reconnect")
+  socket=null
+  frames=emptyMap()
+  quote="--"
+  connection="MENGHUBUNGKAN"
+  info="Menghubungkan ke Deriv Public WebSocket..."
+  // Mengikuti koneksi APK contoh: endpoint publik, tanpa app_id dan tanpa token.
+  val endpoint="wss://api.derivws.com/trading/v1/options/ws/public"
+  val req=Request.Builder()
+   .url(endpoint)
+   // APK contoh memuat dashboard pada origin lokal ini di WebView.
+   .header("Origin","https://analisa.local")
+   .build()
   socket=client.newWebSocket(req,object:WebSocketListener(){
    override fun onOpen(ws:WebSocket,response:Response){
-    connection="TERHUBUNG"; info="Meminta data candle BTC/USD..."
-    ws.send(JSONObject().put("ticks_history",symbol).put("count",180).put("end","latest").put("style","candles").put("granularity",300).put("req_id",5).toString())
-    ws.send(JSONObject().put("ticks_history",symbol).put("count",180).put("end","latest").put("style","candles").put("granularity",900).put("req_id",15).toString())
-    ws.send(JSONObject().put("ticks_history",symbol).put("count",180).put("end","latest").put("style","candles").put("granularity",3600).put("req_id",60).toString())
-    ws.send(JSONObject().put("ticks_history",symbol).put("count",180).put("end","latest").put("style","candles").put("granularity",14400).put("req_id",240).toString())
-    ws.send(JSONObject().put("ticks",symbol).put("subscribe",1).put("req_id",2).toString())
+    runOnUiThread {
+     if(socket !== ws)return@runOnUiThread
+     connection="TERHUBUNG"
+     info="Terhubung ke Deriv. Meminta 300 candle untuk M5, M15, H1, dan H4..."
+     // Req ID dipakai untuk memasangkan jawaban ke timeframe, sama seperti APK contoh.
+     val requests=listOf(5 to 300,15 to 900,60 to 3600,240 to 14400)
+     requests.forEach{(reqId,granularity)->
+      ws.send(JSONObject()
+       .put("ticks_history",symbol)
+       .put("end","latest")
+       .put("style","candles")
+       .put("granularity",granularity)
+       .put("count",300)
+       .put("req_id",reqId)
+       .toString())
+     }
+     ws.send(JSONObject()
+      .put("ticks",symbol)
+      .put("subscribe",1)
+      .put("req_id",2)
+      .toString())
+    }
    }
    override fun onMessage(ws:WebSocket,text:String){
-    try{
-     val root=JSONObject(text); val err=root.optJSONObject("error")
-     if(err!=null){connection="ERROR DATA";info=err.optString("message","Feed Deriv menolak permintaan.");return}
-     val arr=root.optJSONArray("candles")
-     if(arr!=null){
-      val reqId=root.optJSONObject("echo_req")?.optInt("granularity",900)?:900
-      val mins=reqId/60; val parsed=mutableListOf<Candle>()
-      for(i in 0 until arr.length()){
-       val x=arr.optJSONObject(i)?:continue
-       val o=x.optDouble("open",Double.NaN);val h=x.optDouble("high",Double.NaN);val l=x.optDouble("low",Double.NaN);val c=x.optDouble("close",Double.NaN)
-       if(o.isFinite()&&h.isFinite()&&l.isFinite()&&c.isFinite())parsed.add(Candle(x.optLong("epoch"),o,h,l,c))
+    runOnUiThread {
+     if(socket !== ws)return@runOnUiThread
+     try{
+      val root=JSONObject(text)
+      val err=root.optJSONObject("error")
+      val errors=root.optJSONArray("errors")
+      if(err!=null||errors!=null){
+       val message=err?.optString("message")
+        ?:errors?.optJSONObject(0)?.optString("message")
+        ?: "Permintaan data Deriv ditolak."
+       connection="ERROR DATA"
+       info=message
+       return@runOnUiThread
       }
-      if(parsed.isNotEmpty()){frames=frames.toMutableMap().also{it[mins]=parsed.sortedBy{c->c.epoch}};connection="LIVE DATA";info="Candle M15/H1/H4 berhasil dimuat."}
+      val arr=root.optJSONArray("candles")
+      if(arr!=null){
+       val echo=root.optJSONObject("echo_req")
+       val reqId=root.optInt("req_id",echo?.optInt("req_id",-1)?:-1)
+       val granularity=echo?.optInt("granularity",0)?:0
+       val timeframe=when(reqId){
+        5->5
+        15->15
+        60->60
+        240->240
+        else->when(granularity){
+         300->5
+         900->15
+         3600->60
+         14400->240
+         else->0
+        }
+       }
+       if(timeframe>0){
+        val parsed=mutableListOf<Candle>()
+        for(i in 0 until arr.length()){
+         val x=arr.optJSONObject(i)?:continue
+         val o=x.optDouble("open",Double.NaN)
+         val h=x.optDouble("high",Double.NaN)
+         val l=x.optDouble("low",Double.NaN)
+         val c=x.optDouble("close",Double.NaN)
+         if(o.isFinite()&&h.isFinite()&&l.isFinite()&&c.isFinite()){
+          parsed.add(Candle(x.optLong("epoch"),o,h,l,c))
+         }
+        }
+        if(parsed.isNotEmpty()){
+         frames=frames.toMutableMap().also{it[timeframe]=parsed.sortedBy{c->c.epoch}}
+         connection="LIVE DATA"
+         info="Candle timeframe \${timeframe} menit diterima (\${parsed.size} data)."
+        }
+       }
+      }
+      val tick=root.optJSONObject("tick")
+      if(tick!=null){
+       quote=tick.optString("quote","--")
+       connection="LIVE DATA"
+      }
+     }catch(e:Exception){
+      connection="ERROR DATA"
+      info="Gagal membaca jawaban Deriv: "+(e.message?:"format data tidak dikenal")
      }
-     val tick=root.optJSONObject("tick");if(tick!=null){quote=tick.optString("quote","--");connection="LIVE DATA"}
-    }catch(e:Exception){info="Kesalahan membaca data: ${e.message}"}
+    }
    }
    override fun onFailure(ws:WebSocket,t:Throwable,response:Response?){
-    if(endpointIndex==0){info="Server utama gagal (${t.message}). Beralih ke server cadangan...";connect(1)}
-    else{connection="KONEKSI GAGAL";info="Kedua server Deriv gagal. Periksa jaringan/DNS lalu coba lagi. Detail: ${t.message}"}
+    runOnUiThread {
+     if(socket !== ws)return@runOnUiThread
+     socket=null
+     connection="KONEKSI GAGAL"
+     val detail=response?.let{"HTTP "+it.code}?: (t.message?:"koneksi terputus")
+     info="Deriv Public WebSocket gagal: "+detail+". Periksa jaringan lalu tekan HUBUNGKAN DATA LIVE."
+    }
+   }
+   override fun onClosed(ws:WebSocket,code:Int,reason:String){
+    runOnUiThread {
+     if(socket === ws){
+      socket=null
+      connection="TERPUTUS"
+      info="Koneksi Deriv terputus. Tekan HUBUNGKAN DATA LIVE untuk menyambung kembali."
+     }
+    }
    }
   })
  }
