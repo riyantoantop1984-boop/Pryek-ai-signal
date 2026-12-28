@@ -32,7 +32,7 @@ private val Green = Color(0xFF39D98A)
 private val Red = Color(0xFFFF657A)
 private data class Candle(val epoch: Long,val open:Double,val high:Double,val low:Double,val close:Double)
 private data class SuperTrend(val direction:Int,val line:Double,val atr:Double)
-private data class Analysis(val score:Int,val confidence:Int,val trend:String,val rsi:Double,val macd:Double,val adx:Double,val atr:Double,val support:Double,val resistance:Double,val signal:String,val reason:String,val st5:SuperTrend,val st15:SuperTrend,val st1h:SuperTrend,val st4h:SuperTrend)
+private data class Analysis(val score:Int,val confidence:Int,val trend:String,val rsi:Double,val macd:Double,val adx:Double,val atr:Double,val support:Double,val resistance:Double,val signal:String,val reason:String,val st5:SuperTrend,val st15:SuperTrend,val st1h:SuperTrend,val st4h:SuperTrend,val cascadeStatus:String,val noiseStatus:String)
 
 class MainActivity:ComponentActivity(){
  override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState); setContent{ SignalScreen() }}
@@ -130,9 +130,36 @@ private fun analyze(data:List<Candle>,m5:List<Candle>,h1:List<Candle>,h4:List<Ca
  val confirmSell=m5Closed.close<m5Closed.open && m5Closed.close<m5Previous.low && m5Closed.close<st5.line
  val allUp=st15Now.direction>0 && st1h.direction>0 && st4h.direction>0
  val allDown=st15Now.direction<0 && st1h.direction<0 && st4h.direction<0
+
+ // Cascade: candle M5 berada di sisi arah garis ST M15,
+ // candle M15 di sisi arah garis ST H1, dan candle H1 di sisi arah ST H4.
+ // Semua pembacaan memakai candle yang sudah ditutup.
+ val h1Closed=h1[h1.size-2]
+ val cascadeM5Up=m5Closed.close>st15.line && st15.direction>0
+ val cascadeM15Up=m15Closed.close>st1h.line && st1h.direction>0
+ val cascadeH1Up=h1Closed.close>st4h.line && st4h.direction>0
+ val cascadeM5Down=m5Closed.close<st15.line && st15.direction<0
+ val cascadeM15Down=m15Closed.close<st1h.line && st1h.direction<0
+ val cascadeH1Down=h1Closed.close<st4h.line && st4h.direction<0
+ val cascadeBuy=allUp&&cascadeM5Up&&cascadeM15Up&&cascadeH1Up
+ val cascadeSell=allDown&&cascadeM5Down&&cascadeM15Down&&cascadeH1Down
+
+ // Filter noise M5: body minimal 30% dari range dan close dekat ujung candle.
+ val m5Range=(m5Closed.high-m5Closed.low).coerceAtLeast(1e-10)
+ val m5BodyRatio=abs(m5Closed.close-m5Closed.open)/m5Range
+ val m5ClosePosition=(m5Closed.close-m5Closed.low)/m5Range
+ val cleanBuy=m5BodyRatio>=0.30&&m5ClosePosition>=0.70
+ val cleanSell=m5BodyRatio>=0.30&&m5ClosePosition<=0.30
+ val cascadeStatus="M5→M15: "+(if(cascadeM5Up||cascadeM5Down)"OK" else "WAIT")+
+   " • M15→H1: "+(if(cascadeM15Up||cascadeM15Down)"OK" else "WAIT")+
+   " • H1→H4: "+(if(cascadeH1Up||cascadeH1Down)"OK" else "WAIT")
+ val noiseStatus=if(m5BodyRatio<0.30)"NOISE: body candle M5 terlalu kecil"
+   else if(!(cleanBuy||cleanSell))"NOISE: close candle M5 belum dekat ujung"
+   else "FILTER M5: LOLOS"
+
  val sig=when{
-   score>=58&&allUp&&pullbackBuy&&confirmBuy&&r<75->"BUY"
-   score<=-58&&allDown&&pullbackSell&&confirmSell&&r>25->"SELL"
+   score>=58&&cascadeBuy&&pullbackBuy&&confirmBuy&&cleanBuy&&r<75->"BUY"
+   score<=-58&&cascadeSell&&pullbackSell&&confirmSell&&cleanSell&&r>25->"SELL"
    else->"WAIT"
  }
  val reason=when(sig){
@@ -140,7 +167,7 @@ private fun analyze(data:List<Candle>,m5:List<Candle>,h1:List<Candle>,h4:List<Ca
   "SELL"->"SELL: pullback menyentuh SuperTrend M15, lalu candle M5 bearish close di bawah low candle sebelumnya; M15/H1/H4 searah."
   else->"WAIT: cari pullback ke garis SuperTrend M15; entry hanya setelah candle M5 close mengonfirmasi pantulan dan M15/H1/H4 searah."
  }
- return Analysis(score,if(sig=="WAIT")0 else (abs(score)*0.7+30).roundToInt().coerceIn(0,99),if(last>e50)"BULLISH" else "BEARISH",r,macdLine,adx,atr,sup,res,sig,reason,st5,st15Now,st1h,st4h)
+ return Analysis(score,if(sig=="WAIT")0 else (abs(score)*0.7+30).roundToInt().coerceIn(0,99),if(last>e50)"BULLISH" else "BEARISH",r,macdLine,adx,atr,sup,res,sig,reason,st5,st15Now,st1h,st4h,cascadeStatus,noiseStatus)
 }
 
 @Composable private fun SignalScreen(){
@@ -314,6 +341,12 @@ private fun analyze(data:List<Candle>,m5:List<Candle>,h1:List<Candle>,h4:List<Ca
    }
    Text("INDIKATOR UTAMA",color=Gold,fontWeight=FontWeight.Bold,fontSize=13.sp)
    listOf("RSI(14)" to (a?.let{String.format(Locale.US,"%.1f",it.rsi)}?:"--"),"MACD" to (a?.let{String.format(Locale.US,"%.2f",it.macd)}?:"--"),"ADX (estimasi)" to (a?.let{String.format(Locale.US,"%.1f",it.adx)}?:"--"),"ATR(14)" to (a?.let{fmt(it.atr)}?:"--"),"TREND EMA50" to (a?.trend?:"DATA KURANG")).forEach{(k,v)->Row(Modifier.fillMaxWidth().background(Panel,RoundedCornerShape(9.dp)).padding(12.dp),horizontalArrangement=Arrangement.SpaceBetween){Text(k,color=Color.LightGray,fontSize=12.sp);Text(v,color=Color.White,fontWeight=FontWeight.Bold,fontSize=12.sp)}}
+   Text("SUPERTREND CASCADE • M5 → M15 → H1 → H4",color=Gold,fontWeight=FontWeight.Bold,fontSize=13.sp)
+   Column(Modifier.fillMaxWidth().background(Panel,RoundedCornerShape(10.dp)).padding(12.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
+    Text(a?.cascadeStatus?:"Menunggu data candle tertutup.",color=Color.White,fontSize=11.sp,fontWeight=FontWeight.Bold)
+    Text(a?.noiseStatus?:"FILTER NOISE: MENUNGGU",color=if(a?.noiseStatus?.contains("LOLOS")==true)Green else Gold,fontSize=11.sp)
+    Text("Entry hanya setelah pullback M15 dan konfirmasi M5 close. Body M5 minimal 30% dan close di 30% ujung candle.",color=Color.LightGray,fontSize=10.sp)
+   }
    Text("SUPER TREND PRO • ATR 10 • MULTIPLIER 3.0",color=Gold,fontWeight=FontWeight.Bold,fontSize=13.sp)
    listOf("M5 ENTRY" to a?.st5,"M15" to a?.st15,"H1" to a?.st1h,"H4" to a?.st4h).forEach{(tf,st)->Row(Modifier.fillMaxWidth().background(Panel,RoundedCornerShape(9.dp)).padding(12.dp),horizontalArrangement=Arrangement.SpaceBetween){Text(tf,color=Gold,fontWeight=FontWeight.Bold);Text(if(st==null)"MENUNGGU DATA" else if(st.direction>0)"UPTREND / BUY" else "DOWNTREND / SELL",color=if(st?.direction==1)Green else if(st?.direction == -1)Red else Color.LightGray,fontWeight=FontWeight.Bold,fontSize=11.sp);Text(st?.let{fmt(it.line)}?:"--",color=Color.White,fontSize=11.sp)}}
    Text("SMART PULLBACK V2: M15 mencari sentuhan dan pantulan garis SuperTrend. M5 menunggu candle tertutup mengonfirmasi arah. M15, H1, H4 wajib searah; jika belum lengkap, AI tetap WAIT.",color=Color.LightGray,fontSize=10.sp)
