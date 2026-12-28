@@ -139,8 +139,8 @@ private fun analyze(data:List<Candle>,m5:List<Candle>,h1:List<Candle>,h4:List<Ca
 }
 
 @Composable private fun SignalScreen(){
- var symbol by remember{mutableStateOf("frxXAUUSD")}
- var pairLabel by remember{mutableStateOf("XAUUSD")}
+ var symbol by remember{mutableStateOf("cryBTCUSD")}
+ var pairLabel by remember{mutableStateOf("BTCUSD")}
  var connection by remember{mutableStateOf("BELUM TERHUBUNG")}
  var quote by remember{mutableStateOf("--")}
  var info by remember{mutableStateOf("Tekan HUBUNGKAN DATA LIVE untuk mengambil candle Deriv.")}
@@ -294,7 +294,13 @@ private fun analyze(data:List<Candle>,m5:List<Candle>,h1:List<Candle>,h4:List<Ca
      Text(a?.reason?:"Belum ada data yang cukup untuk keputusan.",color=Color.LightGray,fontSize=11.sp)
     }
    }
-   Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){ listOf("XAUUSD" to "frxXAUUSD","USDJPY" to "frxUSDJPY","EURUSD" to "frxEURUSD","GBPUSD" to "frxGBPUSD").forEach{(label,code)-> Button(onClick={if(symbol!=code){symbol=code;pairLabel=label;connect()}},modifier=Modifier.weight(1f).height(42.dp),contentPadding=PaddingValues(horizontal=2.dp),colors=ButtonDefaults.buttonColors(containerColor=if(pairLabel==label)Gold else Color(0xFF10294A))){Text(label,color=if(pairLabel==label)Color.Black else Color.White,fontSize=9.sp,fontWeight=FontWeight.Bold)} } }
+   Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(7.dp)){
+    listOf("BTCUSD" to "cryBTCUSD","XAUUSD" to "frxXAUUSD","USDJPY" to "frxUSDJPY","EURUSD" to "frxEURUSD","GBPUSD" to "frxGBPUSD").forEach{(label,code)->
+     Button(onClick={if(symbol!=code){symbol=code;pairLabel=label;connect()}},modifier=Modifier.width(82.dp).height(42.dp),shape=RoundedCornerShape(40.dp),contentPadding=PaddingValues(horizontal=3.dp),colors=ButtonDefaults.buttonColors(containerColor=if(pairLabel==label)Gold else Panel)){
+      Text(label,color=if(pairLabel==label)Color.Black else Color.White,fontSize=10.sp,fontWeight=FontWeight.Bold)
+     }
+    }
+   }
    Text("CHART CANDLE + SUPER TREND",color=Gold,fontWeight=FontWeight.Bold,fontSize=13.sp)
    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(5.dp)){
     MiniTfChart("M15",m15,Modifier.weight(1f))
