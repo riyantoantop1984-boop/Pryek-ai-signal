@@ -272,7 +272,6 @@ private fun analyze(data:List<Candle>,m5:List<Candle>,h1:List<Candle>,h4:List<Ca
  }
  val m5=frames[5]?:emptyList(); val m15=frames[15]?:emptyList(); val h1=frames[60]?:emptyList();val h4=frames[240]?:emptyList()
  val a=analyze(m15,m5,h1,h4)
- val chart=frames[selectedTf]?:emptyList()
  val fmt:(Double)->String={String.format(Locale.US,"%.2f",it)}
  MaterialTheme(colorScheme=darkColorScheme(primary=Gold,background=Night,surface=Panel)){
   Column(Modifier.fillMaxSize().background(Night).verticalScroll(rememberScrollState()).padding(14.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
@@ -340,6 +339,10 @@ private fun analyze(data:List<Candle>,m5:List<Candle>,h1:List<Candle>,h4:List<Ca
    val color=if(c.close>=c.open)Green else Red
    drawLine(color,Offset(x,y(c.high)),Offset(x,y(c.low)),1.5f)
    drawLine(color,Offset(x,y(c.open)),Offset(x,y(c.close)),body)
+  }
+  if(st!=null){
+   val sy=size.height-(((st.line-lo)/span).toFloat()*size.height)
+   drawLine(if(st.direction>0)Green else Red,Offset(0f,sy),Offset(size.width,sy),3f)
   }
  }
 }
