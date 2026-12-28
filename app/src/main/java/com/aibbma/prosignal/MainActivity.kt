@@ -140,7 +140,7 @@ private fun analyze(data:List<Candle>,m5:List<Candle>,h1:List<Candle>,h4:List<Ca
   "SELL"->"SELL: pullback menyentuh SuperTrend M15, lalu candle M5 bearish close di bawah low candle sebelumnya; M15/H1/H4 searah."
   else->"WAIT: cari pullback ke garis SuperTrend M15; entry hanya setelah candle M5 close mengonfirmasi pantulan dan M15/H1/H4 searah."
  }
- return Analysis(score,abs(score).coerceIn(0,100),if(last>e50)"BULLISH" else "BEARISH",r,macdLine,adx,atr,sup,res,sig,reason,st5,st15Now,st1h,st4h)
+ return Analysis(score,if(sig=="WAIT")0 else (abs(score)*0.7+30).roundToInt().coerceIn(0,99),if(last>e50)"BULLISH" else "BEARISH",r,macdLine,adx,atr,sup,res,sig,reason,st5,st15Now,st1h,st4h)
 }
 
 @Composable private fun SignalScreen(){
@@ -281,8 +281,8 @@ private fun analyze(data:List<Candle>,m5:List<Candle>,h1:List<Candle>,h4:List<Ca
  MaterialTheme(colorScheme=darkColorScheme(primary=Gold,background=Night,surface=Panel)){
   Column(Modifier.fillMaxSize().background(Night).verticalScroll(rememberScrollState()).padding(14.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){
-    Column{Text("AI BBMA PRO",color=Gold,fontSize=21.sp,fontWeight=FontWeight.Black);Text("SMART TRADING ASSISTANT • MULTI-PAIR",color=Color.LightGray,fontSize=10.sp)}
-    Text("V1.0",color=Gold,fontWeight=FontWeight.Bold)
+    Column{Text("AI BBMA PRO V2",color=Gold,fontSize=21.sp,fontWeight=FontWeight.Black);Text("SMART PULLBACK • MULTI-PAIR",color=Color.LightGray,fontSize=10.sp)}
+    Text("V2.0",color=Gold,fontWeight=FontWeight.Bold)
    }
    Card(colors=CardDefaults.cardColors(containerColor=Panel),shape=RoundedCornerShape(16.dp)){
     Column(Modifier.fillMaxWidth().padding(15.dp),verticalArrangement=Arrangement.spacedBy(7.dp)){
@@ -295,7 +295,7 @@ private fun analyze(data:List<Candle>,m5:List<Candle>,h1:List<Candle>,h4:List<Ca
     Column(Modifier.fillMaxWidth().padding(16.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(5.dp)){
      Text("KEPUTUSAN AI • M5",color=Color.LightGray,fontSize=11.sp)
      Text(a?.signal?:"WAIT",color=if(a?.signal=="BUY")Green else if(a?.signal=="SELL")Red else Gold,fontSize=36.sp,fontWeight=FontWeight.Black)
-     Text(if(a==null)"Menunggu minimal 60 candle M15." else "Skor arah ${a.score} • Confidence ${a.confidence}%",color=Color.White,fontSize=12.sp)
+     Text(if(a==null)"Menunggu minimal 60 candle M15." else if(a.signal=="WAIT")"Skor arah ${a.score} • Setup belum lengkap" else "Skor arah ${a.score} • Confidence ${a.confidence}%",color=Color.White,fontSize=12.sp)
      Text(a?.reason?:"Belum ada data yang cukup untuk keputusan.",color=Color.LightGray,fontSize=11.sp)
     }
    }
@@ -316,10 +316,10 @@ private fun analyze(data:List<Candle>,m5:List<Candle>,h1:List<Candle>,h4:List<Ca
    listOf("RSI(14)" to (a?.let{String.format(Locale.US,"%.1f",it.rsi)}?:"--"),"MACD" to (a?.let{String.format(Locale.US,"%.2f",it.macd)}?:"--"),"ADX (estimasi)" to (a?.let{String.format(Locale.US,"%.1f",it.adx)}?:"--"),"ATR(14)" to (a?.let{fmt(it.atr)}?:"--"),"TREND EMA50" to (a?.trend?:"DATA KURANG")).forEach{(k,v)->Row(Modifier.fillMaxWidth().background(Panel,RoundedCornerShape(9.dp)).padding(12.dp),horizontalArrangement=Arrangement.SpaceBetween){Text(k,color=Color.LightGray,fontSize=12.sp);Text(v,color=Color.White,fontWeight=FontWeight.Bold,fontSize=12.sp)}}
    Text("SUPER TREND PRO • ATR 10 • MULTIPLIER 3.0",color=Gold,fontWeight=FontWeight.Bold,fontSize=13.sp)
    listOf("M5 ENTRY" to a?.st5,"M15" to a?.st15,"H1" to a?.st1h,"H4" to a?.st4h).forEach{(tf,st)->Row(Modifier.fillMaxWidth().background(Panel,RoundedCornerShape(9.dp)).padding(12.dp),horizontalArrangement=Arrangement.SpaceBetween){Text(tf,color=Gold,fontWeight=FontWeight.Bold);Text(if(st==null)"MENUNGGU DATA" else if(st.direction>0)"UPTREND / BUY" else "DOWNTREND / SELL",color=if(st?.direction==1)Green else if(st?.direction == -1)Red else Color.LightGray,fontWeight=FontWeight.Bold,fontSize=11.sp);Text(st?.let{fmt(it.line)}?:"--",color=Color.White,fontSize=11.sp)}}
-   Text("ENTRY hanya saat candle M5 close menyeberangi garis SuperTrend: bawah-ke-atas BUY, atas-ke-bawah SELL. M15/H1/H4 wajib searah.",color=Color.LightGray,fontSize=10.sp)
+   Text("SMART PULLBACK V2: M15 mencari sentuhan dan pantulan garis SuperTrend. M5 menunggu candle tertutup mengonfirmasi arah. M15, H1, H4 wajib searah; jika belum lengkap, AI tetap WAIT.",color=Color.LightGray,fontSize=10.sp)
    Text("MULTI TIMEFRAME EMA",color=Gold,fontWeight=FontWeight.Bold,fontSize=13.sp)
    listOf("M15" to m15,"H1" to h1,"H4" to h4).forEach{(label,list)->Row(Modifier.fillMaxWidth().background(Panel,RoundedCornerShape(9.dp)).padding(12.dp),horizontalArrangement=Arrangement.SpaceBetween){Text(label,color=Gold,fontWeight=FontWeight.Bold);Text("${list.size} candle",color=Color.White);Text(if(list.size>=50){if(list.last().close>(ema(list.map{c->c.close},50)?:list.last().close))"BULLISH" else "BEARISH"}else"DATA KURANG",color=Color.LightGray,fontSize=11.sp)}}
-   Text("SUPPORT • RESISTANCE • RISK",color=Gold,fontWeight=FontWeight.Bold,fontSize=13.sp)
+   Text("SUPPORT • RESISTANCE • RISK PLAN (REFERENSI)",color=Gold,fontWeight=FontWeight.Bold,fontSize=13.sp)
    val entry=m15.lastOrNull()?.close
    listOf("Entry referensi" to (entry?.let{fmt(it)}?:"--"),"Support" to (a?.let{fmt(it.support)}?:"--"),"Resistance" to (a?.let{fmt(it.resistance)}?:"--"),"Stop Loss (1.5 ATR)" to (if(a!=null&&entry!=null&&a.signal!="WAIT")fmt(if(a.signal=="BUY")entry-1.5*a.atr else entry+1.5*a.atr) else "--"),"Take Profit (2R)" to (if(a!=null&&entry!=null&&a.signal!="WAIT")fmt(if(a.signal=="BUY")entry+3*a.atr else entry-3*a.atr) else "--")).forEach{(k,v)->Row(Modifier.fillMaxWidth().background(Panel,RoundedCornerShape(9.dp)).padding(12.dp),horizontalArrangement=Arrangement.SpaceBetween){Text(k,color=Color.LightGray,fontSize=11.sp);Text(v,color=Color.White,fontWeight=FontWeight.Bold,fontSize=11.sp)}}
    Text("SuperTrend dihitung dari candle tertutup. Jika satu timeframe berbeda arah, keputusan menjadi WAIT. Catatan: sinyal berbasis aturan indikator, bukan jaminan profit. Feed candle Deriv tidak menyediakan volume candle pada data ini; volume tidak dipakai. Uji di akun demo sebelum trading riil.",color=Color.Gray,fontSize=10.sp)
