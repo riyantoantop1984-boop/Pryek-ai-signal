@@ -30,7 +30,8 @@ private val Panel = Color(0xFF151F2E)
 private val Green = Color(0xFF39D98A)
 private val Red = Color(0xFFFF657A)
 private data class Candle(val epoch: Long,val open:Double,val high:Double,val low:Double,val close:Double)
-private data class SuperTrend(val direction:Int,val line:Double,val atr:Double)\nprivate data class Analysis(val score:Int,val confidence:Int,val trend:String,val rsi:Double,val macd:Double,val adx:Double,val atr:Double,val support:Double,val resistance:Double,val signal:String,val reason:String,val st15:SuperTrend,val st1h:SuperTrend,val st4h:SuperTrend)
+private data class SuperTrend(val direction:Int,val line:Double,val atr:Double)
+private data class Analysis(val score:Int,val confidence:Int,val trend:String,val rsi:Double,val macd:Double,val adx:Double,val atr:Double,val support:Double,val resistance:Double,val signal:String,val reason:String,val st5:SuperTrend,val st15:SuperTrend,val st1h:SuperTrend,val st4h:SuperTrend)
 
 class MainActivity:ComponentActivity(){
  override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState); setContent{ SignalScreen() }}
@@ -75,8 +76,8 @@ private fun superTrend(data:List<Candle>,period:Int=10,multiplier:Double=3.0):Su
  }
  return SuperTrend(direction,line,atr)
 }
-private fun analyze(data:List<Candle>,h1:List<Candle>,h4:List<Candle>):Analysis?{
- if(data.size<60)return null
+private fun analyze(data:List<Candle>,m5:List<Candle>,h1:List<Candle>,h4:List<Candle>):Analysis?{
+ if(data.size<60||m5.size<12||h1.size<12||h4.size<12)return null
  val c=data.map{it.close}; val last=c.last()
  val e9=ema(c,9)?:return null; val e21=ema(c,21)?:return null; val e50=ema(c,50)?:return null
  val fast=ema(c,12)?:return null; val slow=ema(c,26)?:return null
@@ -112,17 +113,29 @@ private fun analyze(data:List<Candle>,h1:List<Candle>,h4:List<Candle>):Analysis?
  score=score.coerceIn(-100,100)
  val alignedUp=(h1.size<50||h1up)&&(h4.size<50||h4up)
  val alignedDown=(h1.size<50||!h1up)&&(h4.size<50||!h4up)
+ val st15=superTrend(data.dropLast(1)) ?: return null
+ val st15Now=superTrend(data) ?: return null
+ val st1h=superTrend(h1) ?: return null
+ val st4h=superTrend(h4) ?: return null
+ val st5Prev=superTrend(m5.dropLast(1)) ?: return null
+ val st5=superTrend(m5) ?: return null
+ val m5PrevClose=m5[m5.size-2].close
+ val m5Close=m5.last().close
+ val crossUp=m5PrevClose<=st5Prev.line && m5Close>st5.line
+ val crossDown=m5PrevClose>=st5Prev.line && m5Close<st5.line
+ val allUp=st15Now.direction>0 && st1h.direction>0 && st4h.direction>0
+ val allDown=st15Now.direction<0 && st1h.direction<0 && st4h.direction<0
  val sig=when{
-   score>=58&&alignedUp&&r<75&&last<res-atr*0.15->"BUY"
-   score<=-58&&alignedDown&&r>25&&last>sup+atr*0.15->"SELL"
+   score>=58&&allUp&&crossUp&&r<75&&last<res-atr*0.15->"BUY"
+   score<=-58&&allDown&&crossDown&&r>25&&last>sup+atr*0.15->"SELL"
    else->"WAIT"
  }
  val reason=when(sig){
-  "BUY"->"Momentum bullish, indikator searah dan filter timeframe lolos."
-  "SELL"->"Momentum bearish, indikator searah dan filter timeframe lolos."
-  else->"Konfirmasi belum cukup / timeframe atau area SNR belum mendukung."
+  "BUY"->"SuperTrend M5 ditembus ke atas saat candle close; M15, H1, H4 bullish."
+  "SELL"->"SuperTrend M5 ditembus ke bawah saat candle close; M15, H1, H4 bearish."
+  else->"WAIT: menunggu cross SuperTrend M5 saat candle close dan konfirmasi M15/H1/H4 searah."
  }
- return Analysis(score,abs(score).coerceIn(0,100),if(last>e50)"BULLISH" else "BEARISH",r,macdLine,adx,atr,sup,res,sig,reason,st15,st1h,st4h)
+ return Analysis(score,abs(score).coerceIn(0,100),if(last>e50)"BULLISH" else "BEARISH",r,macdLine,adx,atr,sup,res,sig,reason,st5,st15Now,st1h,st4h)
 }
 
 @Composable private fun SignalScreen(){
@@ -140,6 +153,7 @@ private fun analyze(data:List<Candle>,h1:List<Candle>,h4:List<Candle>):Analysis?
   socket=client.newWebSocket(req,object:WebSocketListener(){
    override fun onOpen(ws:WebSocket,response:Response){
     connection="TERHUBUNG"; info="Meminta data candle BTC/USD..."
+    ws.send(JSONObject().put("ticks_history",symbol).put("count",180).put("end","latest").put("style","candles").put("granularity",300).put("req_id",5).toString())
     ws.send(JSONObject().put("ticks_history",symbol).put("count",180).put("end","latest").put("style","candles").put("granularity",900).put("req_id",15).toString())
     ws.send(JSONObject().put("ticks_history",symbol).put("count",180).put("end","latest").put("style","candles").put("granularity",3600).put("req_id",60).toString())
     ws.send(JSONObject().put("ticks_history",symbol).put("count",180).put("end","latest").put("style","candles").put("granularity",14400).put("req_id",240).toString())
@@ -166,8 +180,8 @@ private fun analyze(data:List<Candle>,h1:List<Candle>,h4:List<Candle>):Analysis?
    override fun onFailure(ws:WebSocket,t:Throwable,response:Response?){connection="KONEKSI GAGAL";info=t.message?:"Tidak dapat tersambung ke Deriv."}
   })
  }
- val m15=frames[15]?:emptyList(); val h1=frames[60]?:emptyList();val h4=frames[240]?:emptyList()
- val a=analyze(m15,h1,h4)
+ val m5=frames[5]?:emptyList(); val m15=frames[15]?:emptyList(); val h1=frames[60]?:emptyList();val h4=frames[240]?:emptyList()
+ val a=analyze(m15,m5,h1,h4)
  val chart=frames[selectedTf]?:emptyList()
  val fmt:(Double)->String={String.format(Locale.US,"%.2f",it)}
  MaterialTheme(colorScheme=darkColorScheme(primary=Gold,background=Night,surface=Panel)){
@@ -196,7 +210,10 @@ private fun analyze(data:List<Candle>,h1:List<Candle>,h4:List<Candle>):Analysis?
    if(chart.size>2)CandleChart(chart.takeLast(65),Modifier.fillMaxWidth().height(180.dp)) else Box(Modifier.fillMaxWidth().height(160.dp).background(Panel,RoundedCornerShape(12.dp)),contentAlignment=Alignment.Center){Text("MENUNGGU CANDLE",color=Gold)}
    Text("INDIKATOR UTAMA",color=Gold,fontWeight=FontWeight.Bold,fontSize=13.sp)
    listOf("RSI(14)" to (a?.let{String.format(Locale.US,"%.1f",it.rsi)}?:"--"),"MACD" to (a?.let{String.format(Locale.US,"%.2f",it.macd)}?:"--"),"ADX (estimasi)" to (a?.let{String.format(Locale.US,"%.1f",it.adx)}?:"--"),"ATR(14)" to (a?.let{fmt(it.atr)}?:"--"),"TREND EMA50" to (a?.trend?:"DATA KURANG")).forEach{(k,v)->Row(Modifier.fillMaxWidth().background(Panel,RoundedCornerShape(9.dp)).padding(12.dp),horizontalArrangement=Arrangement.SpaceBetween){Text(k,color=Color.LightGray,fontSize=12.sp);Text(v,color=Color.White,fontWeight=FontWeight.Bold,fontSize=12.sp)}}
-   Text("SUPER TREND PRO • ATR 10 • MULTIPLIER 3.0",color=Gold,fontWeight=FontWeight.Bold,fontSize=13.sp)\n   listOf("M15" to a?.st15,"H1" to a?.st1h,"H4" to a?.st4h).forEach{(tf,st)->Row(Modifier.fillMaxWidth().background(Panel,RoundedCornerShape(9.dp)).padding(12.dp),horizontalArrangement=Arrangement.SpaceBetween){Text(tf,color=Gold,fontWeight=FontWeight.Bold);Text(if(st==null)"MENUNGGU DATA" else if(st.direction>0)"UPTREND / BUY" else "DOWNTREND / SELL",color=if(st?.direction==1)Green else if(st?.direction == -1)Red else Color.LightGray,fontWeight=FontWeight.Bold,fontSize=11.sp);Text(st?.let{fmt(it.line)}?:"--",color=Color.White,fontSize=11.sp)}}\n   Text("SINYAL hanya aktif jika M15, H1, dan H4 searah.",color=Color.LightGray,fontSize=10.sp)\n   Text("MULTI TIMEFRAME EMA",color=Gold,fontWeight=FontWeight.Bold,fontSize=13.sp)
+   Text("SUPER TREND PRO • ATR 10 • MULTIPLIER 3.0",color=Gold,fontWeight=FontWeight.Bold,fontSize=13.sp)
+   listOf("M5 ENTRY" to a?.st5,"M15" to a?.st15,"H1" to a?.st1h,"H4" to a?.st4h).forEach{(tf,st)->Row(Modifier.fillMaxWidth().background(Panel,RoundedCornerShape(9.dp)).padding(12.dp),horizontalArrangement=Arrangement.SpaceBetween){Text(tf,color=Gold,fontWeight=FontWeight.Bold);Text(if(st==null)"MENUNGGU DATA" else if(st.direction>0)"UPTREND / BUY" else "DOWNTREND / SELL",color=if(st?.direction==1)Green else if(st?.direction == -1)Red else Color.LightGray,fontWeight=FontWeight.Bold,fontSize=11.sp);Text(st?.let{fmt(it.line)}?:"--",color=Color.White,fontSize=11.sp)}}
+   Text("ENTRY hanya saat candle M5 close menyeberangi garis SuperTrend: bawah-ke-atas BUY, atas-ke-bawah SELL. M15/H1/H4 wajib searah.",color=Color.LightGray,fontSize=10.sp)
+   Text("MULTI TIMEFRAME EMA",color=Gold,fontWeight=FontWeight.Bold,fontSize=13.sp)
    listOf("M15" to m15,"H1" to h1,"H4" to h4).forEach{(label,list)->Row(Modifier.fillMaxWidth().background(Panel,RoundedCornerShape(9.dp)).padding(12.dp),horizontalArrangement=Arrangement.SpaceBetween){Text(label,color=Gold,fontWeight=FontWeight.Bold);Text("${list.size} candle",color=Color.White);Text(if(list.size>=50){if(list.last().close>(ema(list.map{c->c.close},50)?:list.last().close))"BULLISH" else "BEARISH"}else"DATA KURANG",color=Color.LightGray,fontSize=11.sp)}}
    Text("SUPPORT • RESISTANCE • RISK",color=Gold,fontWeight=FontWeight.Bold,fontSize=13.sp)
    val entry=m15.lastOrNull()?.close
