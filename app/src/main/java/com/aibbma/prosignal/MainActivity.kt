@@ -30,7 +30,7 @@ private val Panel = Color(0xFF151F2E)
 private val Green = Color(0xFF39D98A)
 private val Red = Color(0xFFFF657A)
 private data class Candle(val epoch: Long,val open:Double,val high:Double,val low:Double,val close:Double)
-private data class Analysis(val score:Int,val confidence:Int,val trend:String,val rsi:Double,val macd:Double,val adx:Double,val atr:Double,val support:Double,val resistance:Double,val signal:String,val reason:String)
+private data class SuperTrend(val direction:Int,val line:Double,val atr:Double)\nprivate data class Analysis(val score:Int,val confidence:Int,val trend:String,val rsi:Double,val macd:Double,val adx:Double,val atr:Double,val support:Double,val resistance:Double,val signal:String,val reason:String,val st15:SuperTrend,val st1h:SuperTrend,val st4h:SuperTrend)
 
 class MainActivity:ComponentActivity(){
  override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState); setContent{ SignalScreen() }}
@@ -47,6 +47,33 @@ private fun rsi(v:List<Double>):Double{
  val d=v.zipWithNext{a,b->b-a}.takeLast(14)
  val gain=d.filter{it>0}.sum()/14.0; val loss=-d.filter{it<0}.sum()/14.0
  return if(loss==0.0)100.0 else 100.0-100.0/(1+gain/loss)
+}
+private fun superTrend(data:List<Candle>,period:Int=10,multiplier:Double=3.0):SuperTrend?{
+ if(data.size<period+2)return null
+ val trs=mutableListOf<Double>()
+ for(i in 1 until data.size){
+  val c=data[i];val prev=data[i-1].close
+  trs.add(max(c.high-c.low,max(abs(c.high-prev),abs(c.low-prev))))
+ }
+ var atr=trs.take(period).average()
+ var upper=0.0;var lower=0.0;var direction=1;var line=0.0
+ for(i in period until trs.size){
+  if(i>period)atr=(atr*(period-1)+trs[i])/period
+  val candle=data[i+1]
+  val mid=(candle.high+candle.low)/2.0
+  val basicUpper=mid+multiplier*atr
+  val basicLower=mid-multiplier*atr
+  val finalUpper=if(i==period)basicUpper else if(basicUpper<upper||data[i].close>upper)basicUpper else upper
+  val finalLower=if(i==period)basicLower else if(basicLower>lower||data[i].close<lower)basicLower else lower
+  direction=when{
+   direction<0&&candle.close>upper->1
+   direction>0&&candle.close<lower->-1
+   else->direction
+  }
+  upper=finalUpper;lower=finalLower
+  line=if(direction>0)lower else upper
+ }
+ return SuperTrend(direction,line,atr)
 }
 private fun analyze(data:List<Candle>,h1:List<Candle>,h4:List<Candle>):Analysis?{
  if(data.size<60)return null
@@ -95,7 +122,7 @@ private fun analyze(data:List<Candle>,h1:List<Candle>,h4:List<Candle>):Analysis?
   "SELL"->"Momentum bearish, indikator searah dan filter timeframe lolos."
   else->"Konfirmasi belum cukup / timeframe atau area SNR belum mendukung."
  }
- return Analysis(score,abs(score).coerceIn(0,100),if(last>e50)"BULLISH" else "BEARISH",r,macdLine,adx,atr,sup,res,sig,reason)
+ return Analysis(score,abs(score).coerceIn(0,100),if(last>e50)"BULLISH" else "BEARISH",r,macdLine,adx,atr,sup,res,sig,reason,st15,st1h,st4h)
 }
 
 @Composable private fun SignalScreen(){
@@ -169,12 +196,12 @@ private fun analyze(data:List<Candle>,h1:List<Candle>,h4:List<Candle>):Analysis?
    if(chart.size>2)CandleChart(chart.takeLast(65),Modifier.fillMaxWidth().height(180.dp)) else Box(Modifier.fillMaxWidth().height(160.dp).background(Panel,RoundedCornerShape(12.dp)),contentAlignment=Alignment.Center){Text("MENUNGGU CANDLE",color=Gold)}
    Text("INDIKATOR UTAMA",color=Gold,fontWeight=FontWeight.Bold,fontSize=13.sp)
    listOf("RSI(14)" to (a?.let{String.format(Locale.US,"%.1f",it.rsi)}?:"--"),"MACD" to (a?.let{String.format(Locale.US,"%.2f",it.macd)}?:"--"),"ADX (estimasi)" to (a?.let{String.format(Locale.US,"%.1f",it.adx)}?:"--"),"ATR(14)" to (a?.let{fmt(it.atr)}?:"--"),"TREND EMA50" to (a?.trend?:"DATA KURANG")).forEach{(k,v)->Row(Modifier.fillMaxWidth().background(Panel,RoundedCornerShape(9.dp)).padding(12.dp),horizontalArrangement=Arrangement.SpaceBetween){Text(k,color=Color.LightGray,fontSize=12.sp);Text(v,color=Color.White,fontWeight=FontWeight.Bold,fontSize=12.sp)}}
-   Text("MULTI TIMEFRAME",color=Gold,fontWeight=FontWeight.Bold,fontSize=13.sp)
+   Text("SUPER TREND PRO • ATR 10 • MULTIPLIER 3.0",color=Gold,fontWeight=FontWeight.Bold,fontSize=13.sp)\n   listOf("M15" to a?.st15,"H1" to a?.st1h,"H4" to a?.st4h).forEach{(tf,st)->Row(Modifier.fillMaxWidth().background(Panel,RoundedCornerShape(9.dp)).padding(12.dp),horizontalArrangement=Arrangement.SpaceBetween){Text(tf,color=Gold,fontWeight=FontWeight.Bold);Text(if(st==null)"MENUNGGU DATA" else if(st.direction>0)"UPTREND / BUY" else "DOWNTREND / SELL",color=if(st?.direction==1)Green else if(st?.direction == -1)Red else Color.LightGray,fontWeight=FontWeight.Bold,fontSize=11.sp);Text(st?.let{fmt(it.line)}?:"--",color=Color.White,fontSize=11.sp)}}\n   Text("SINYAL hanya aktif jika M15, H1, dan H4 searah.",color=Color.LightGray,fontSize=10.sp)\n   Text("MULTI TIMEFRAME EMA",color=Gold,fontWeight=FontWeight.Bold,fontSize=13.sp)
    listOf("M15" to m15,"H1" to h1,"H4" to h4).forEach{(label,list)->Row(Modifier.fillMaxWidth().background(Panel,RoundedCornerShape(9.dp)).padding(12.dp),horizontalArrangement=Arrangement.SpaceBetween){Text(label,color=Gold,fontWeight=FontWeight.Bold);Text("${list.size} candle",color=Color.White);Text(if(list.size>=50){if(list.last().close>(ema(list.map{c->c.close},50)?:list.last().close))"BULLISH" else "BEARISH"}else"DATA KURANG",color=Color.LightGray,fontSize=11.sp)}}
    Text("SUPPORT • RESISTANCE • RISK",color=Gold,fontWeight=FontWeight.Bold,fontSize=13.sp)
    val entry=m15.lastOrNull()?.close
    listOf("Entry referensi" to (entry?.let{fmt(it)}?:"--"),"Support" to (a?.let{fmt(it.support)}?:"--"),"Resistance" to (a?.let{fmt(it.resistance)}?:"--"),"Stop Loss (1.5 ATR)" to (if(a!=null&&entry!=null&&a.signal!="WAIT")fmt(if(a.signal=="BUY")entry-1.5*a.atr else entry+1.5*a.atr) else "--"),"Take Profit (2R)" to (if(a!=null&&entry!=null&&a.signal!="WAIT")fmt(if(a.signal=="BUY")entry+3*a.atr else entry-3*a.atr) else "--")).forEach{(k,v)->Row(Modifier.fillMaxWidth().background(Panel,RoundedCornerShape(9.dp)).padding(12.dp),horizontalArrangement=Arrangement.SpaceBetween){Text(k,color=Color.LightGray,fontSize=11.sp);Text(v,color=Color.White,fontWeight=FontWeight.Bold,fontSize=11.sp)}}
-   Text("Catatan: sinyal berbasis aturan indikator, bukan jaminan profit. Feed candle Deriv tidak menyediakan volume candle pada data ini; volume tidak dipakai. Uji di akun demo sebelum trading riil.",color=Color.Gray,fontSize=10.sp)
+   Text("SuperTrend dihitung dari candle tertutup. Jika satu timeframe berbeda arah, keputusan menjadi WAIT. Catatan: sinyal berbasis aturan indikator, bukan jaminan profit. Feed candle Deriv tidak menyediakan volume candle pada data ini; volume tidak dipakai. Uji di akun demo sebelum trading riil.",color=Color.Gray,fontSize=10.sp)
   }
  }
 }
