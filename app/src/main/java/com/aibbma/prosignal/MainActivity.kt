@@ -164,7 +164,7 @@ private fun analyze(data:List<Candle>,m5:List<Candle>,h1:List<Candle>,h4:List<Ca
   socket=client.newWebSocket(req,object:WebSocketListener(){
    override fun onOpen(ws:WebSocket,response:Response){
     android.os.Handler(android.os.Looper.getMainLooper()).post {
-     if(socket !== ws)return@runOnUiThread
+     if(socket !== ws)return@post
      connection="TERHUBUNG"
      info="Terhubung ke Deriv. Meminta 300 candle untuk M5, M15, H1, dan H4..."
      // Req ID dipakai untuk memasangkan jawaban ke timeframe, sama seperti APK contoh.
@@ -188,7 +188,7 @@ private fun analyze(data:List<Candle>,m5:List<Candle>,h1:List<Candle>,h4:List<Ca
    }
    override fun onMessage(ws:WebSocket,text:String){
     android.os.Handler(android.os.Looper.getMainLooper()).post {
-     if(socket !== ws)return@runOnUiThread
+     if(socket !== ws)return@post
      try{
       val root=JSONObject(text)
       val err=root.optJSONObject("error")
@@ -199,7 +199,7 @@ private fun analyze(data:List<Candle>,m5:List<Candle>,h1:List<Candle>,h4:List<Ca
         ?: "Permintaan data Deriv ditolak."
        connection="ERROR DATA"
        info=message
-       return@runOnUiThread
+       return@post
       }
       val arr=root.optJSONArray("candles")
       if(arr!=null){
@@ -251,7 +251,7 @@ private fun analyze(data:List<Candle>,m5:List<Candle>,h1:List<Candle>,h4:List<Ca
    }
    override fun onFailure(ws:WebSocket,t:Throwable,response:Response?){
     android.os.Handler(android.os.Looper.getMainLooper()).post {
-     if(socket !== ws)return@runOnUiThread
+     if(socket !== ws)return@post
      socket=null
      connection="KONEKSI GAGAL"
      val detail=response?.let{"HTTP "+it.code}?: (t.message?:"koneksi terputus")
