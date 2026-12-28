@@ -163,7 +163,7 @@ private fun analyze(data:List<Candle>,m5:List<Candle>,h1:List<Candle>,h4:List<Ca
    .build()
   socket=client.newWebSocket(req,object:WebSocketListener(){
    override fun onOpen(ws:WebSocket,response:Response){
-    runOnUiThread {
+    android.os.Handler(android.os.Looper.getMainLooper()).post {
      if(socket !== ws)return@runOnUiThread
      connection="TERHUBUNG"
      info="Terhubung ke Deriv. Meminta 300 candle untuk M5, M15, H1, dan H4..."
@@ -187,7 +187,7 @@ private fun analyze(data:List<Candle>,m5:List<Candle>,h1:List<Candle>,h4:List<Ca
     }
    }
    override fun onMessage(ws:WebSocket,text:String){
-    runOnUiThread {
+    android.os.Handler(android.os.Looper.getMainLooper()).post {
      if(socket !== ws)return@runOnUiThread
      try{
       val root=JSONObject(text)
@@ -250,7 +250,7 @@ private fun analyze(data:List<Candle>,m5:List<Candle>,h1:List<Candle>,h4:List<Ca
     }
    }
    override fun onFailure(ws:WebSocket,t:Throwable,response:Response?){
-    runOnUiThread {
+    android.os.Handler(android.os.Looper.getMainLooper()).post {
      if(socket !== ws)return@runOnUiThread
      socket=null
      connection="KONEKSI GAGAL"
@@ -259,7 +259,7 @@ private fun analyze(data:List<Candle>,m5:List<Candle>,h1:List<Candle>,h4:List<Ca
     }
    }
    override fun onClosed(ws:WebSocket,code:Int,reason:String){
-    runOnUiThread {
+    android.os.Handler(android.os.Looper.getMainLooper()).post {
      if(socket === ws){
       socket=null
       connection="TERPUTUS"
