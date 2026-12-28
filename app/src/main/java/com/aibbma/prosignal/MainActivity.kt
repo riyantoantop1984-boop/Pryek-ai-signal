@@ -114,27 +114,31 @@ private fun analyze(data:List<Candle>,m5:List<Candle>,h1:List<Candle>,h4:List<Ca
  score=score.coerceIn(-100,100)
  val alignedUp=(h1.size<50||h1up)&&(h4.size<50||h4up)
  val alignedDown=(h1.size<50||!h1up)&&(h4.size<50||!h4up)
+ // Entry berdasarkan pullback ke garis SuperTrend M15, lalu konfirmasi candle M5 yang SUDAH close.
  val st15=superTrend(data.dropLast(1)) ?: return null
- val st15Now=superTrend(data) ?: return null
- val st1h=superTrend(h1) ?: return null
- val st4h=superTrend(h4) ?: return null
- val st5Prev=superTrend(m5.dropLast(1)) ?: return null
- val st5=superTrend(m5) ?: return null
- val m5PrevClose=m5[m5.size-2].close
- val m5Close=m5.last().close
- val crossUp=m5PrevClose<=st5Prev.line && m5Close>st5.line
- val crossDown=m5PrevClose>=st5Prev.line && m5Close<st5.line
+ val st15Now=st15
+ val st1h=superTrend(h1.dropLast(1)) ?: return null
+ val st4h=superTrend(h4.dropLast(1)) ?: return null
+ val st5=superTrend(m5.dropLast(1)) ?: return null
+ val m15Closed=data[data.size-2]
+ val m5Closed=m5[m5.size-2]
+ val m5Previous=m5[m5.size-3]
+ val pullbackTolerance=st15.atr*0.25
+ val pullbackBuy=m15Closed.low<=st15.line+pullbackTolerance && m15Closed.close>st15.line
+ val pullbackSell=m15Closed.high>=st15.line-pullbackTolerance && m15Closed.close<st15.line
+ val confirmBuy=m5Closed.close>m5Closed.open && m5Closed.close>m5Previous.high && m5Closed.close>st5.line
+ val confirmSell=m5Closed.close<m5Closed.open && m5Closed.close<m5Previous.low && m5Closed.close<st5.line
  val allUp=st15Now.direction>0 && st1h.direction>0 && st4h.direction>0
  val allDown=st15Now.direction<0 && st1h.direction<0 && st4h.direction<0
  val sig=when{
-   score>=58&&allUp&&crossUp&&r<75&&last<res-atr*0.15->"BUY"
-   score<=-58&&allDown&&crossDown&&r>25&&last>sup+atr*0.15->"SELL"
+   score>=58&&allUp&&pullbackBuy&&confirmBuy&&r<75->"BUY"
+   score<=-58&&allDown&&pullbackSell&&confirmSell&&r>25->"SELL"
    else->"WAIT"
  }
  val reason=when(sig){
-  "BUY"->"SuperTrend M5 ditembus ke atas saat candle close; M15, H1, H4 bullish."
-  "SELL"->"SuperTrend M5 ditembus ke bawah saat candle close; M15, H1, H4 bearish."
-  else->"WAIT: menunggu cross SuperTrend M5 saat candle close dan konfirmasi M15/H1/H4 searah."
+  "BUY"->"BUY: pullback menyentuh SuperTrend M15, lalu candle M5 bullish close di atas high candle sebelumnya; M15/H1/H4 searah."
+  "SELL"->"SELL: pullback menyentuh SuperTrend M15, lalu candle M5 bearish close di bawah low candle sebelumnya; M15/H1/H4 searah."
+  else->"WAIT: cari pullback ke garis SuperTrend M15; entry hanya setelah candle M5 close mengonfirmasi pantulan dan M15/H1/H4 searah."
  }
  return Analysis(score,abs(score).coerceIn(0,100),if(last>e50)"BULLISH" else "BEARISH",r,macdLine,adx,atr,sup,res,sig,reason,st5,st15Now,st1h,st4h)
 }
