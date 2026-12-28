@@ -5,10 +5,10 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -20,267 +20,176 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import okhttp3.*
 import org.json.JSONObject
+import java.util.Locale
 import java.util.concurrent.TimeUnit
-import kotlin.math.max
-import kotlin.math.min
+import kotlin.math.*
 
-private val Gold = Color(0xFFD6A84B)
-private val Night = Color(0xFF090B10)
-private val Panel = Color(0xFF171B24)
-private val Green = Color(0xFF54D68B)
-private val Red = Color(0xFFFF7777)
+private val Gold = Color(0xFFFFC857)
+private val Night = Color(0xFF080D16)
+private val Panel = Color(0xFF151F2E)
+private val Green = Color(0xFF39D98A)
+private val Red = Color(0xFFFF657A)
+private data class Candle(val epoch: Long,val open:Double,val high:Double,val low:Double,val close:Double)
+private data class Analysis(val score:Int,val confidence:Int,val trend:String,val rsi:Double,val macd:Double,val adx:Double,val atr:Double,val support:Double,val resistance:Double,val signal:String,val reason:String)
 
-private data class Candle(val epoch: Long, val open: Double, val high: Double, val low: Double, val close: Double)
-
-class MainActivity : ComponentActivity() {
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        setContent { SignalScreen() }
-    }
+class MainActivity:ComponentActivity(){
+ override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState); setContent{ SignalScreen() }}
 }
 
-@Composable
-private fun SignalScreen() {
-    var market by remember { mutableStateOf("XAUUSD") }
-    var connection by remember { mutableStateOf("BELUM TERHUBUNG") }
-    var quote by remember { mutableStateOf("--") }
-    var detail by remember { mutableStateOf("Tekan HUBUNGKAN DATA LIVE.") }
-    var socket by remember { mutableStateOf<WebSocket?>(null) }
-    var candles by remember { mutableStateOf<Map<Int, List<Candle>>>(mapOf(5 to emptyList(), 15 to emptyList(), 60 to emptyList(), 240 to emptyList())) }
-    var selectedTf by remember { mutableIntStateOf(15) }
-    val client = remember { OkHttpClient.Builder().readTimeout(0, TimeUnit.MILLISECONDS).build() }
-
-    fun connect(symbol: String) {
-        socket?.close(1000, "switch market")
-        connection = "MENGHUBUNGKAN..."
-        quote = "--"
-        candles = mapOf(5 to emptyList(), 15 to emptyList(), 60 to emptyList(), 240 to emptyList())
-        detail = "Meminta daftar instrumen Deriv..."
-        val request = Request.Builder().url("wss://api.derivws.com/trading/v1/options/ws/public").build()
-        socket = client.newWebSocket(request, object : WebSocketListener() {
-            override fun onOpen(webSocket: WebSocket, response: Response) {
-                connection = "TERHUBUNG"
-                webSocket.send(JSONObject().put("active_symbols", "full").put("req_id", 1).toString())
-            }
-
-            override fun onMessage(webSocket: WebSocket, text: String) {
-                try {
-                    val root = JSONObject(text)
-                    val obj = root.optJSONObject("data") ?: root
-                    val arr = obj.optJSONArray("active_symbols")
-                    if (arr != null) {
-                        var selected: String? = null
-                        for (i in 0 until arr.length()) {
-                            val item = arr.optJSONObject(i) ?: continue
-                            val code = item.optString("symbol", item.optString("underlying_symbol", ""))
-                            val name = item.optString("display_name", item.optString("underlying_symbol_name", "")).uppercase()
-                            val match = if (symbol == "XAUUSD") {
-                                code.uppercase().contains("XAU") || name.contains("GOLD")
-                            } else {
-                                code.uppercase().contains("BTC") || name.contains("BITCOIN") || name.contains("BTC/USD")
-                            }
-                            if (match && code.isNotBlank() && !name.contains("BASKET") && !name.contains("VOLATILITY")) {
-                                selected = code
-                                break
-                            }
-                        }
-                        if (selected == null) {
-                            connection = "INSTRUMEN TIDAK DITEMUKAN"
-                            detail = "Deriv tidak mengirim simbol yang cocok untuk $symbol."
-                        } else {
-                            connection = "MEMUAT CANDLE"
-                            detail = "Instrumen $selected ditemukan. Mengambil candle M5, M15, H1, H4..."
-                            val intervals = listOf(5, 15, 60, 240)
-                            intervals.forEachIndexed { index, minutes ->
-                                webSocket.send(JSONObject()
-                                    .put("ticks_history", selected)
-                                    .put("count", 120)
-                                    .put("end", "latest")
-                                    .put("style", "candles")
-                                    .put("granularity", minutes * 60)
-                                    .put("req_id", 10 + index).toString())
-                            }
-                            webSocket.send(JSONObject().put("ticks", selected).put("subscribe", 1).put("req_id", 2).toString())
-                        }
-                    }
-
-                    val candlesArray = obj.optJSONArray("candles")
-                    if (candlesArray != null) {
-                        val echo = obj.optJSONObject("echo_req") ?: root.optJSONObject("echo_req")
-                        val granularity = echo?.optInt("granularity", 900) ?: 900
-                        val minutes = (granularity / 60).coerceIn(1, 1440)
-                        val parsed = mutableListOf<Candle>()
-                        for (i in 0 until candlesArray.length()) {
-                            val c = candlesArray.optJSONObject(i) ?: continue
-                            val epoch = c.optLong("epoch", 0L)
-                            val o = c.optDouble("open", Double.NaN)
-                            val h = c.optDouble("high", Double.NaN)
-                            val l = c.optDouble("low", Double.NaN)
-                            val close = c.optDouble("close", Double.NaN)
-                            if (epoch > 0 && o.isFinite() && h.isFinite() && l.isFinite() && close.isFinite()) {
-                                parsed.add(Candle(epoch, o, h, l, close))
-                            }
-                        }
-                        if (parsed.isNotEmpty()) {
-                            candles = candles.toMutableMap().also { it[minutes] = parsed.sortedBy { c -> c.epoch } }
-                            connection = "LIVE DATA"
-                            detail = "Candle berhasil dimuat: " + candles.values.sumOf { it.size } + " data."
-                        }
-                    }
-
-                    val tick = obj.optJSONObject("tick")
-                    if (tick != null) {
-                        quote = tick.optString("quote", "--")
-                        connection = "LIVE DATA"
-                    }
-                    val error = root.optJSONObject("error") ?: obj.optJSONObject("error")
-                    if (error != null) {
-                        connection = "ERROR DERIV"
-                        detail = error.optString("message", "Permintaan data gagal.")
-                    }
-                } catch (e: Exception) {
-                    detail = "Gagal membaca data: " + (e.message ?: "format tidak dikenal")
-                }
-            }
-
-            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-                connection = "KONEKSI GAGAL"
-                detail = t.message ?: "Tidak dapat tersambung ke Deriv."
-            }
-        })
-    }
-
-    val chartData = candles[selectedTf] ?: emptyList()
-    val m15 = candles[15] ?: emptyList()
-    val support = m15.takeLast(80).dropLast(1).minOfOrNull { it.low }
-    val resistance = m15.takeLast(80).dropLast(1).maxOfOrNull { it.high }
-    val latest = m15.lastOrNull()
-    val emaStatus: (Int) -> String = { tf ->
-        val list = candles[tf] ?: emptyList()
-        if (list.size < 50) "DATA KURANG"
-        else {
-            val ema = list.takeLast(50).map { it.close }.average()
-            if (list.last().close > ema) "DI ATAS EMA50" else if (list.last().close < ema) "DI BAWAH EMA50" else "NETRAL"
-        }
-    }
-    val priceFormat: (Double?) -> String = { v -> if (v == null || !v.isFinite()) "--" else String.format(java.util.Locale.US, "%.2f", v) }
-
-    MaterialTheme(colorScheme = darkColorScheme(primary = Gold, background = Night, surface = Panel)) {
-        Column(
-            Modifier.fillMaxSize().background(Night).verticalScroll(rememberScrollState()).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Column {
-                    Text("AI BBMA PRO", color = Gold, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                    Text("DERIV LIVE • MARKET DATA", color = Color.LightGray, fontSize = 10.sp)
-                }
-                Text("V0.3", color = Gold, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("XAUUSD", "BTCUSD").forEach { item ->
-                    Button(onClick = { market = item; connect(item) }, modifier = Modifier.weight(1f),
-                        colors = ButtonDefaults.buttonColors(containerColor = if (market == item) Gold else Panel)) {
-                        Text(item, color = if (market == item) Color.Black else Color.White, fontWeight = FontWeight.Bold)
-                    }
-                }
-            }
-            Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp)) {
-                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("HARGA PASAR • $market", color = Color.LightGray, fontSize = 11.sp)
-                        Text(connection, color = if (connection == "LIVE DATA") Green else Gold, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                    }
-                    Text(quote, color = Gold, fontSize = 34.sp, fontWeight = FontWeight.Bold)
-                    Text(detail, color = Color.LightGray, fontSize = 11.sp)
-                }
-            }
-            Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp)) {
-                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text("CHART CANDLE", color = Gold, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                        Text("OHLC DERIV", color = Color.LightGray, fontSize = 10.sp)
-                    }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf(5, 15, 60, 240).forEach { tf ->
-                            val label = when (tf) { 5 -> "M5"; 15 -> "M15"; 60 -> "H1"; else -> "H4" }
-                            Button(onClick = { selectedTf = tf }, modifier = Modifier.weight(1f),
-                                contentPadding = PaddingValues(vertical = 2.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = if (selectedTf == tf) Gold else Color(0xFF252B36))) {
-                                Text(label, color = if (selectedTf == tf) Color.Black else Color.White, fontSize = 10.sp)
-                            }
-                        }
-                    }
-                    if (chartData.size >= 2) {
-                        CandleChart(chartData.takeLast(55), Modifier.fillMaxWidth().height(190.dp))
-                        Text("Candle tersedia: ${chartData.size}", color = Color.Gray, fontSize = 10.sp)
-                    } else {
-                        Box(Modifier.fillMaxWidth().height(190.dp).background(Color(0xFF10141C), RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
-                            Text("MENUNGGU DATA CANDLE", color = Gold, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                }
-            }
-            Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF211D15)), shape = RoundedCornerShape(18.dp)) {
-                Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("KEPUTUSAN AI", color = Color.LightGray, fontSize = 11.sp)
-                    Text("WAIT", color = Gold, fontSize = 34.sp, fontWeight = FontWeight.Black)
-                    Text("Mesin validasi BBMA asli belum selesai; tidak membuat sinyal palsu.", color = Color.White, fontSize = 10.sp)
-                }
-            }
-            Text("STATUS MULTI-TIMEFRAME", color = Gold, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-            listOf(240, 60, 15, 5).forEach { tf ->
-                val label = when (tf) { 240 -> "H4"; 60 -> "H1"; 15 -> "M15"; else -> "M5" }
-                Row(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(10.dp)).padding(12.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(label, color = Gold, fontWeight = FontWeight.Bold)
-                    Text(emaStatus(tf), color = Color.White, fontSize = 11.sp)
-                    Text("${(candles[tf] ?: emptyList()).size} candle", color = Color.Gray, fontSize = 10.sp)
-                }
-            }
-            Text("LEVEL SNR • RANGE 80 CANDLE M15", color = Gold, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-            Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp)) {
-                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("HARGA TERAKHIR", color = Color.LightGray, fontSize = 11.sp); Text(priceFormat(latest?.close), color = Gold, fontWeight = FontWeight.Bold)
-                    }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("SUPPORT (LOW)", color = Color.LightGray, fontSize = 11.sp); Text(priceFormat(support), color = Green, fontWeight = FontWeight.Bold)
-                    }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("RESISTANCE (HIGH)", color = Color.LightGray, fontSize = 11.sp); Text(priceFormat(resistance), color = Red, fontWeight = FontWeight.Bold)
-                    }
-                    Divider(color = Color.DarkGray)
-                    Text("SNR di atas adalah batas high/low 80 candle, belum zona pivot SNR final.", color = Color.Gray, fontSize = 10.sp)
-                }
-            }
-            Button(onClick = { connect(market) }, modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(containerColor = Gold), shape = RoundedCornerShape(12.dp)) {
-                Text("HUBUNGKAN / MUAT ULANG DATA", color = Color.Black, fontWeight = FontWeight.Bold)
-            }
-            Text("Data candle dan level range dihitung dari feed Deriv. BUY/SELL tetap WAIT sampai aturan BBMA Reentry + SNR lengkap diuji.", color = Color.Gray, fontSize = 10.sp)
-        }
-    }
+private fun ema(values:List<Double>,period:Int):Double?{
+ if(values.size<period)return null
+ val k=2.0/(period+1); var e=values.take(period).average()
+ for(v in values.drop(period))e=v*k+e*(1-k)
+ return e
+}
+private fun rsi(v:List<Double>):Double{
+ if(v.size<15)return 50.0
+ val d=v.zipWithNext{a,b->b-a}.takeLast(14)
+ val gain=d.filter{it>0}.sum()/14.0; val loss=-d.filter{it<0}.sum()/14.0
+ return if(loss==0.0)100.0 else 100.0-100.0/(1+gain/loss)
+}
+private fun analyze(data:List<Candle>,h1:List<Candle>,h4:List<Candle>):Analysis?{
+ if(data.size<60)return null
+ val c=data.map{it.close}; val last=c.last()
+ val e9=ema(c,9)?:return null; val e21=ema(c,21)?:return null; val e50=ema(c,50)?:return null
+ val fast=ema(c,12)?:return null; val slow=ema(c,26)?:return null
+ val macdLine=fast-slow
+ val r=rsi(c)
+ val slice=c.takeLast(20); val mid=slice.average()
+ val sd=sqrt(slice.map{(it-mid).pow(2)}.average()); val upper=mid+2*sd; val lower=mid-2*sd
+ val tr=data.takeLast(14).mapIndexed{idx,x->
+   val prev=if(idx==0)data[data.size-15].close else data[data.size-14+idx-1].close
+   max(x.high-x.low,max(abs(x.high-prev),abs(x.low-prev)))
+ }
+ val atr=tr.average()
+ val dm=data.takeLast(15).zipWithNext().map{(a,b)->
+   val up=b.high-a.high; val down=a.low-b.low
+   Pair(if(up>down&&up>0)up else 0.0,if(down>up&&down>0)down else 0.0)
+ }
+ val plus=dm.sumOf{it.first}; val minus=dm.sumOf{it.second}
+ val adx=if(plus+minus==0.0)0.0 else abs(plus-minus)/(plus+minus)*100
+ val recent=data.takeLast(80)
+ val sup=recent.minOf{it.low}; val res=recent.maxOf{it.high}
+ var score=0
+ if(last>e9)score+=8 else score-=8
+ if(e9>e21)score+=14 else score-=14
+ if(last>e50)score+=12 else score-=12
+ if(macdLine>0)score+=12 else score-=12
+ if(r>55)score+=12 else if(r<45)score-=12
+ if(last>mid)score+=8 else score-=8
+ if(adx>=20){if(score>0)score+=8 else if(score<0)score-=8}
+ val h1up=h1.size>=50 && (h1.last().close>(ema(h1.map{it.close},50)?:h1.last().close))
+ val h4up=h4.size>=50 && (h4.last().close>(ema(h4.map{it.close},50)?:h4.last().close))
+ if(h1.size>=50){if(h1up)score+=10 else score-=10}
+ if(h4.size>=50){if(h4up)score+=10 else score-=10}
+ score=score.coerceIn(-100,100)
+ val alignedUp=(h1.size<50||h1up)&&(h4.size<50||h4up)
+ val alignedDown=(h1.size<50||!h1up)&&(h4.size<50||!h4up)
+ val sig=when{
+   score>=58&&alignedUp&&r<75&&last<res-atr*0.15->"BUY"
+   score<=-58&&alignedDown&&r>25&&last>sup+atr*0.15->"SELL"
+   else->"WAIT"
+ }
+ val reason=when(sig){
+  "BUY"->"Momentum bullish, indikator searah dan filter timeframe lolos."
+  "SELL"->"Momentum bearish, indikator searah dan filter timeframe lolos."
+  else->"Konfirmasi belum cukup / timeframe atau area SNR belum mendukung."
+ }
+ return Analysis(score,abs(score).coerceIn(0,100),if(last>e50)"BULLISH" else "BEARISH",r,macdLine,adx,atr,sup,res,sig,reason)
 }
 
-@Composable
-private fun CandleChart(data: List<Candle>, modifier: Modifier = Modifier) {
-    Canvas(modifier.background(Color(0xFF10141C), RoundedCornerShape(12.dp)).padding(8.dp)) {
-        if (data.isEmpty()) return@Canvas
-        val lo = data.minOf { it.low }
-        val hi = data.maxOf { it.high }
-        val span = (hi - lo).takeIf { it > 0.0 } ?: 1.0
-        val step = size.width / data.size
-        val bodyWidth = max(2f, step * 0.58f)
-        data.forEachIndexed { i, c ->
-            val x = step * i + step / 2f
-            val yHigh = size.height - (((c.high - lo) / span).toFloat() * size.height)
-            val yLow = size.height - (((c.low - lo) / span).toFloat() * size.height)
-            val yOpen = size.height - (((c.open - lo) / span).toFloat() * size.height)
-            val yClose = size.height - (((c.close - lo) / span).toFloat() * size.height)
-            val color = if (c.close >= c.open) Green else Red
-            drawLine(color, Offset(x, yHigh), Offset(x, yLow), strokeWidth = 1.5f)
-            drawLine(color, Offset(x, yOpen), Offset(x, yClose), strokeWidth = bodyWidth)
-        }
+@Composable private fun SignalScreen(){
+ var symbol by remember{mutableStateOf("cryBTCUSD")}
+ var connection by remember{mutableStateOf("BELUM TERHUBUNG")}
+ var quote by remember{mutableStateOf("--")}
+ var info by remember{mutableStateOf("Tekan HUBUNGKAN DATA LIVE untuk mengambil candle Deriv.")}
+ var frames by remember{mutableStateOf<Map<Int,List<Candle>>>(emptyMap())}
+ var selectedTf by remember{mutableIntStateOf(15)}
+ var socket by remember{mutableStateOf<WebSocket?>(null)}
+ val client= remember{OkHttpClient.Builder().readTimeout(0,TimeUnit.MILLISECONDS).build()}
+ fun connect(){
+  socket?.close(1000,"reconnect"); frames=emptyMap(); quote="--"; connection="MENGHUBUNGKAN";info="Membuka koneksi Deriv..."
+  val req=Request.Builder().url("wss://ws.derivws.com/websockets/v3?app_id=1089").build()
+  socket=client.newWebSocket(req,object:WebSocketListener(){
+   override fun onOpen(ws:WebSocket,response:Response){
+    connection="TERHUBUNG"; info="Meminta data candle BTC/USD..."
+    ws.send(JSONObject().put("ticks_history",symbol).put("count",180).put("end","latest").put("style","candles").put("granularity",900).put("req_id",15).toString())
+    ws.send(JSONObject().put("ticks_history",symbol).put("count",180).put("end","latest").put("style","candles").put("granularity",3600).put("req_id",60).toString())
+    ws.send(JSONObject().put("ticks_history",symbol).put("count",180).put("end","latest").put("style","candles").put("granularity",14400).put("req_id",240).toString())
+    ws.send(JSONObject().put("ticks",symbol).put("subscribe",1).put("req_id",2).toString())
+   }
+   override fun onMessage(ws:WebSocket,text:String){
+    try{
+     val root=JSONObject(text); val err=root.optJSONObject("error")
+     if(err!=null){connection="ERROR DATA";info=err.optString("message","Feed Deriv menolak permintaan.");return}
+     val arr=root.optJSONArray("candles")
+     if(arr!=null){
+      val reqId=root.optJSONObject("echo_req")?.optInt("granularity",900)?:900
+      val mins=reqId/60; val parsed=mutableListOf<Candle>()
+      for(i in 0 until arr.length()){
+       val x=arr.optJSONObject(i)?:continue
+       val o=x.optDouble("open",Double.NaN);val h=x.optDouble("high",Double.NaN);val l=x.optDouble("low",Double.NaN);val c=x.optDouble("close",Double.NaN)
+       if(o.isFinite()&&h.isFinite()&&l.isFinite()&&c.isFinite())parsed.add(Candle(x.optLong("epoch"),o,h,l,c))
+      }
+      if(parsed.isNotEmpty()){frames=frames.toMutableMap().also{it[mins]=parsed.sortedBy{c->c.epoch}};connection="LIVE DATA";info="Candle M15/H1/H4 berhasil dimuat."}
+     }
+     val tick=root.optJSONObject("tick");if(tick!=null){quote=tick.optString("quote","--");connection="LIVE DATA"}
+    }catch(e:Exception){info="Kesalahan membaca data: ${e.message}"}
+   }
+   override fun onFailure(ws:WebSocket,t:Throwable,response:Response?){connection="KONEKSI GAGAL";info=t.message?:"Tidak dapat tersambung ke Deriv."}
+  })
+ }
+ val m15=frames[15]?:emptyList(); val h1=frames[60]?:emptyList();val h4=frames[240]?:emptyList()
+ val a=analyze(m15,h1,h4)
+ val chart=frames[selectedTf]?:emptyList()
+ val fmt:(Double)->String={String.format(Locale.US,"%.2f",it)}
+ MaterialTheme(colorScheme=darkColorScheme(primary=Gold,background=Night,surface=Panel)){
+  Column(Modifier.fillMaxSize().background(Night).verticalScroll(rememberScrollState()).padding(14.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
+   Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){
+    Column{Text("AI TRADING SIGNAL PRO",color=Gold,fontSize=21.sp,fontWeight=FontWeight.Black);Text("DERIV • BTC/USD • MULTI INDICATOR",color=Color.LightGray,fontSize=10.sp)}
+    Text("V1.0",color=Gold,fontWeight=FontWeight.Bold)
+   }
+   Card(colors=CardDefaults.cardColors(containerColor=Panel),shape=RoundedCornerShape(16.dp)){
+    Column(Modifier.fillMaxWidth().padding(15.dp),verticalArrangement=Arrangement.spacedBy(7.dp)){
+     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text("BTC/USD",color=Color.White,fontWeight=FontWeight.Bold);Text(connection,color=if(connection=="LIVE DATA")Green else Gold,fontSize=10.sp)}
+     Text(quote,color=Gold,fontSize=32.sp,fontWeight=FontWeight.Bold);Text(info,color=Color.LightGray,fontSize=11.sp)
+     Button(onClick={connect()},modifier=Modifier.fillMaxWidth(),colors=ButtonDefaults.buttonColors(containerColor=Gold)){Text("HUBUNGKAN DATA LIVE",color=Color.Black,fontWeight=FontWeight.Bold)}
     }
+   }
+   Card(colors=CardDefaults.cardColors(containerColor=if(a?.signal=="BUY")Color(0xFF103728) else if(a?.signal=="SELL")Color(0xFF3A1822) else Panel),shape=RoundedCornerShape(18.dp)){
+    Column(Modifier.fillMaxWidth().padding(16.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(5.dp)){
+     Text("KEPUTUSAN AI • M15",color=Color.LightGray,fontSize=11.sp)
+     Text(a?.signal?:"WAIT",color=if(a?.signal=="BUY")Green else if(a?.signal=="SELL")Red else Gold,fontSize=36.sp,fontWeight=FontWeight.Black)
+     Text(if(a==null)"Menunggu minimal 60 candle M15." else "Skor arah ${a.score} • Confidence ${a.confidence}%",color=Color.White,fontSize=12.sp)
+     Text(a?.reason?:"Belum ada data yang cukup untuk keputusan.",color=Color.LightGray,fontSize=11.sp)
+    }
+   }
+   Text("CHART CANDLE",color=Gold,fontWeight=FontWeight.Bold,fontSize=13.sp)
+   Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(5.dp)){listOf(15,60,240).forEach{tf->Button(onClick={selectedTf=tf},modifier=Modifier.weight(1f),colors=ButtonDefaults.buttonColors(containerColor=if(selectedTf==tf)Gold else Panel)){Text(if(tf==15)"M15" else if(tf==60)"H1" else "H4",color=if(selectedTf==tf)Color.Black else Color.White)}}}
+   if(chart.size>2)CandleChart(chart.takeLast(65),Modifier.fillMaxWidth().height(180.dp)) else Box(Modifier.fillMaxWidth().height(160.dp).background(Panel,RoundedCornerShape(12.dp)),contentAlignment=Alignment.Center){Text("MENUNGGU CANDLE",color=Gold)}
+   Text("INDIKATOR UTAMA",color=Gold,fontWeight=FontWeight.Bold,fontSize=13.sp)
+   listOf("RSI(14)" to (a?.let{String.format(Locale.US,"%.1f",it.rsi)}?:"--"),"MACD" to (a?.let{String.format(Locale.US,"%.2f",it.macd)}?:"--"),"ADX (estimasi)" to (a?.let{String.format(Locale.US,"%.1f",it.adx)}?:"--"),"ATR(14)" to (a?.let{fmt(it.atr)}?:"--"),"TREND EMA50" to (a?.trend?:"DATA KURANG")).forEach{(k,v)->Row(Modifier.fillMaxWidth().background(Panel,RoundedCornerShape(9.dp)).padding(12.dp),horizontalArrangement=Arrangement.SpaceBetween){Text(k,color=Color.LightGray,fontSize=12.sp);Text(v,color=Color.White,fontWeight=FontWeight.Bold,fontSize=12.sp)}}
+   Text("MULTI TIMEFRAME",color=Gold,fontWeight=FontWeight.Bold,fontSize=13.sp)
+   listOf("M15" to m15,"H1" to h1,"H4" to h4).forEach{(label,list)->Row(Modifier.fillMaxWidth().background(Panel,RoundedCornerShape(9.dp)).padding(12.dp),horizontalArrangement=Arrangement.SpaceBetween){Text(label,color=Gold,fontWeight=FontWeight.Bold);Text("${list.size} candle",color=Color.White);Text(if(list.size>=50){if(list.last().close>(ema(list.map{c->c.close},50)?:list.last().close))"BULLISH" else "BEARISH"}else"DATA KURANG",color=Color.LightGray,fontSize=11.sp)}}
+   Text("SUPPORT • RESISTANCE • RISK",color=Gold,fontWeight=FontWeight.Bold,fontSize=13.sp)
+   val entry=m15.lastOrNull()?.close
+   listOf("Entry referensi" to (entry?.let{fmt(it)}?:"--"),"Support" to (a?.let{fmt(it.support)}?:"--"),"Resistance" to (a?.let{fmt(it.resistance)}?:"--"),"Stop Loss (1.5 ATR)" to (if(a!=null&&entry!=null&&a.signal!="WAIT")fmt(if(a.signal=="BUY")entry-1.5*a.atr else entry+1.5*a.atr) else "--"),"Take Profit (2R)" to (if(a!=null&&entry!=null&&a.signal!="WAIT")fmt(if(a.signal=="BUY")entry+3*a.atr else entry-3*a.atr) else "--")).forEach{(k,v)->Row(Modifier.fillMaxWidth().background(Panel,RoundedCornerShape(9.dp)).padding(12.dp),horizontalArrangement=Arrangement.SpaceBetween){Text(k,color=Color.LightGray,fontSize=11.sp);Text(v,color=Color.White,fontWeight=FontWeight.Bold,fontSize=11.sp)}}
+   Text("Catatan: sinyal berbasis aturan indikator, bukan jaminan profit. Feed candle Deriv tidak menyediakan volume candle pada data ini; volume tidak dipakai. Uji di akun demo sebelum trading riil.",color=Color.Gray,fontSize=10.sp)
+  }
+ }
+}
+
+@Composable private fun CandleChart(data:List<Candle>,modifier:Modifier=Modifier){
+ Canvas(modifier.background(Color(0xFF101722),RoundedCornerShape(12.dp)).padding(8.dp)){
+  if(data.isEmpty())return@Canvas
+  val lo=data.minOf{it.low};val hi=data.maxOf{it.high};val span=(hi-lo).takeIf{it>0}?:1.0
+  val step=size.width/data.size;val body=max(2f,step*.55f)
+  data.forEachIndexed{i,c->
+   val x=step*i+step/2
+   fun y(v:Double)=size.height-(((v-lo)/span).toFloat()*size.height)
+   val color=if(c.close>=c.open)Green else Red
+   drawLine(color,Offset(x,y(c.high)),Offset(x,y(c.low)),1.5f)
+   drawLine(color,Offset(x,y(c.open)),Offset(x,y(c.close)),body)
+  }
+ }
 }
