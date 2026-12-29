@@ -28,6 +28,7 @@ class MultiPairScannerService : Service() {
     private val frames = listOf(5 to 300, 15 to 900, 60 to 3600, 240 to 14400)
     private val candles = mutableMapOf<String, MutableList<Bar>>()
     private val alerted = mutableMapOf<String, Long>()
+    private val subscriptionMap = mutableMapOf<String, Pair<Int, Int>>()
     private val handler = Handler(Looper.getMainLooper())
     private var socket: WebSocket? = null
     private var stopped = false
@@ -89,9 +90,17 @@ class MultiPairScannerService : Service() {
                     }
                     val echo = root.optJSONObject("echo_req")
                     val id = root.optInt("req_id", echo?.optInt("req_id", -1) ?: -1)
-                    if (id < 1) return
-                    val mi = (id - 1) / 10
-                    val fi = (id - 1) % 10
+                    val subscriptionId = root.optJSONObject("subscription")?.optString("id")
+                    val pairAndFrame = if (id > 0) {
+                        val pair = Pair((id - 1) / 10, (id - 1) % 10)
+                        if (!subscriptionId.isNullOrBlank()) subscriptionMap[subscriptionId] = pair
+                        pair
+                    } else if (!subscriptionId.isNullOrBlank()) {
+                        subscriptionMap[subscriptionId]
+                    } else null
+                    if (pairAndFrame == null) return
+                    val mi = pairAndFrame.first
+                    val fi = pairAndFrame.second
                     if (mi !in markets.indices || fi !in frames.indices) return
                     val market = markets[mi]
                     val tf = frames[fi].first
