@@ -35,7 +35,12 @@ private data class SuperTrend(val direction:Int,val line:Double,val atr:Double)
 private data class Analysis(val score:Int,val confidence:Int,val trend:String,val rsi:Double,val macd:Double,val adx:Double,val atr:Double,val support:Double,val resistance:Double,val signal:String,val reason:String,val st5:SuperTrend,val st15:SuperTrend,val st1h:SuperTrend,val st4h:SuperTrend,val cascadeStatus:String,val noiseStatus:String)
 
 class MainActivity:ComponentActivity(){
- override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState); setContent{ SignalScreen() }}
+ override fun onCreate(savedInstanceState:Bundle?){
+  super.onCreate(savedInstanceState)
+  val scanner=android.content.Intent(this,MultiPairScannerService::class.java)
+  if(android.os.Build.VERSION.SDK_INT>=android.os.Build.VERSION_CODES.O) startForegroundService(scanner) else startService(scanner)
+  setContent{ SignalScreen() }
+ }
 }
 
 private fun ema(values:List<Double>,period:Int):Double?{
