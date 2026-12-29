@@ -37,6 +37,9 @@ private data class Analysis(val score:Int,val confidence:Int,val trend:String,va
 class MainActivity:ComponentActivity(){
  override fun onCreate(savedInstanceState:Bundle?){
   super.onCreate(savedInstanceState)
+  if(android.os.Build.VERSION.SDK_INT>=33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED){
+   requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS),7411)
+  }
   val scanner=android.content.Intent(this,MultiPairScannerService::class.java)
   if(android.os.Build.VERSION.SDK_INT>=android.os.Build.VERSION_CODES.O) startForegroundService(scanner) else startService(scanner)
   setContent{ SignalScreen() }
